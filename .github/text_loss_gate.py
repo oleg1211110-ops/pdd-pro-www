@@ -11,6 +11,7 @@
   * папка (рабочее дерево или результат сборки):          build/avtoelektrik-pro  или  C:/repo
   * коммит в git-репозитории — «путь_к_репо@ссылка»:      C:/repo@HEAD~1   C:/repo@f21c9c37   C:/repo@origin/main
   * только подпапка источника — «…::подпапка»:            C:/repo@origin/main::site   (пути считаются от неё; --subdir тогда не нужен)
+Из кода публикаторов — text_loss_gate.guard(клон, папка_сборки, 'site'): при потере sys.exit (см. sites_publish/pdd_publish/publish_web).
 Короткая запись для двух коммитов одного репо:             --repo C:/repo [--base HEAD~1] [--head HEAD]
 Какие папки считать сайтом — --subdir (можно несколько, можно шаблон): site | www | "*/site" (sites-www: <домен>/site).
 
@@ -33,7 +34,7 @@
 Страница — адрес (/x/ или mir-auto.kz/x/) или путь файла (site/x/index.html). Строка без даты или без «слово Олега:» НЕ действует.
 Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
 
-Версия 1.0 (03.12.2026). Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
+Версия 1.2 (03.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
 import fnmatch
@@ -45,7 +46,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.0"
+VERSION = "1.2"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -202,7 +203,8 @@ class DirSource(Source):
             return fh.read()
 
     def token(self, path):
-        return _blob_sha(self.read(path))
+        # CRLF/LF не считаем изменением: в git страницы лежат с LF, а файлы сборки на Windows бывают с CRLF
+        return _blob_sha(self.read(path).replace(b"\r\n", b"\n"))
 
 
 class GitSource(Source):
@@ -386,12 +388,13 @@ def find_ok_files(args):
 
 
 # ---------------------------------------------------------------- сравнение
-def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0):
+def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0, host=""):
     ofiles, nfiles = old.files(), new.files()
     opaths = {p: split_root(p, subdirs) for p in ofiles}
     npaths = {p: split_root(p, subdirs) for p in nfiles}
-    opaths = {p: v for p, v in opaths.items() if v}
-    npaths = {p: v for p, v in npaths.items() if v}
+    # host — метка сайта, когда --subdir/::подпапка её не даёт (sites-www: «домен» для адресов и исключений)
+    opaths = {p: (v[0] or host, v[1]) for p, v in opaths.items() if v}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v}
 
     # какие страницы реально изменились (одинаковый git-хеш — не читаем)
     def tok(src, files, p):
@@ -407,7 +410,7 @@ def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0):
     new.prefetch(changed)
 
     rows = []
-    total_old = total_new = 0
+    total_old = total_new = text_changed = 0
     # сумма слов — только по изменённым страницам (неизменённые не читаем)
     for p in changed:
         host, rest = npaths[p]
@@ -416,6 +419,8 @@ def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0):
         a, b = count_words(ol), count_words(nl)
         total_old += a
         total_new += b
+        if ol != nl:
+            text_changed += 1
         loss = a - b
         flagged = a > 0 and loss >= min_words and loss * 100.0 / a >= min_pct
         gone = gone_lines(ol, nl) if (flagged or (warn_line_words and loss > 0)) else []
@@ -429,7 +434,7 @@ def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0):
         total_old += a
         rows.append(dict(path=p, host=host, url=url_of(rest), old=a, new=0, flagged=True, gone=ol, warn=[], kind="gone"))
     added = [p for p in npaths if p not in opaths]
-    stats = dict(pages_old=len(opaths), pages_new=len(npaths), changed=len(changed), added=len(added),
+    stats = dict(pages_old=len(opaths), pages_new=len(npaths), changed=len(changed), text_changed=text_changed, added=len(added),
                  vanished=len(vanished), words_old=total_old, words_new=total_new)
     return rows, stats
 
@@ -461,7 +466,7 @@ def render(rows, stats, args, allowed, warns, ok_note, old, new, md=False):
     h = (lambda s: f"### {s}") if md else (lambda s: s)
     L.append(f"Гейт «ничего не потерялось» v{VERSION}: {old.label}  →  {new.label}")
     L.append(f"Порог: страница теряет ≥ {args.min_words} слов И ≥ {args.min_pct:g} %, либо исчезла. "
-             f"Страниц: было {stats['pages_old']}, стало {stats['pages_new']}; изменено {stats['changed']}, "
+             f"Страниц: было {stats['pages_old']}, стало {stats['pages_new']}; файлов изменено {stats['changed']} (из них с другим текстом {stats['text_changed']}), "
              f"добавлено {stats['added']}, исчезло {stats['vanished']}. "
              f"Слов на изменённых страницах: {stats['words_old']} → {stats['words_new']} "
              f"({stats['words_new'] - stats['words_old']:+d}).")
@@ -541,6 +546,7 @@ def main(argv=None):
     ap.add_argument("--md", help="записать отчёт в Markdown (для issue) в этот файл")
     ap.add_argument("--warn-line-words", type=int, default=40,
                     help="предупреждать (не блокируя), если на странице под порогом исчез абзац из N+ слов; 0 — выключить")
+    ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--max-pages", type=int, default=60, help="сколько страниц подробно печатать (остальные — списком)")
     args = ap.parse_args(argv)
@@ -554,7 +560,7 @@ def main(argv=None):
     subdirs = args.subdir or [""]
 
     old, new = make_source(args.old), make_source(args.new)
-    rows, stats = compare(old, new, subdirs, args.min_words, args.min_pct, args.warn_line_words)
+    rows, stats = compare(old, new, subdirs, args.min_words, args.min_pct, args.warn_line_words, args.host)
 
     entries, warns = load_ok(find_ok_files(args))
     # файл исключений менялся между версиями? — напомнить, что запись должна быть по слову Олега
@@ -570,12 +576,6 @@ def main(argv=None):
 
     bad = [r for r in rows if r["flagged"]]
     text = render(rows, stats, args, allowed, warns, ok_note, old, new)
-    if len(bad) > args.max_pages:       # слишком много страниц — подробно только худшие
-        extra = sorted(bad, key=lambda r: r["new"] - r["old"])[args.max_pages:]
-        for r in extra:
-            r["gone"] = []
-        text += "\n\nСтраницы сверх первых %d без подробностей: %s" % (
-            args.max_pages, ", ".join(addr(r) for r in extra[:200]))
     print(text)
     if args.md:
         md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
@@ -584,6 +584,24 @@ def main(argv=None):
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
     return 1 if bad else 0
+
+
+def guard(repo, new_dir, subdir, host="", ref=None):
+    """Для публикаторов (sites_publish, pdd_publish, publish_web…): сравнить СВЕЖУЮ сборку new_dir с БОЕВЫМ коммитом клона repo
+    (origin/main после fetch, иначе HEAD) по подпапке subdir репо и при потере текста остановить публикацию: sys.exit(текст).
+    Вызывать ДО записи сборки в клон/коммита. Исключения — docs/text-loss-ok.txt в клоне, только по слову Олега."""
+    if ref is None:       # по умолчанию — боевой коммит: origin/main после fetch (нет сети или ветки — HEAD)
+        _git(repo, "fetch", "-q", "origin", "main")
+        ref = "origin/main" if _git(repo, "rev-parse", "--verify", "-q", "origin/main^{commit}").returncode == 0 else "HEAD"
+    # ref="HEAD" — для публикаторов, что правят рабочее дерево клона поверх HEAD (publish_web): иначе отставший клон даёт ложные «исчезла»
+    argv = ["--old", f"{repo}@{ref}::{subdir}", "--new", new_dir]
+    if host:
+        argv += ["--host", host]
+    rc = main(argv)
+    if rc:
+        sys.exit(f"СТОП: гейт потерь текста (код {rc}) — публикацию не продолжаю, ничего не коммитить. "
+                 "Список выше: вернуть смысл или показать Олегу («Главную»). Код 2 — сбой самой проверки.")
+    return 0
 
 
 if __name__ == "__main__":
