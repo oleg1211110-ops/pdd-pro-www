@@ -1,0 +1,598 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Гейт «ничего не потерялось» (Олег 03.12.2026: «нужно сделать так, чтобы были проверки, чтобы тексты не терялись»).
+
+Сравнивает ДВЕ версии сайта постранично и по видимому тексту. Только стандартная библиотека Python 3.8+, ничего ставить не надо.
+Страница считается потерявшей текст, если она потеряла И >= 25 слов, И >= 3 % слов (оба условия), либо страница исчезла.
+Видимый текст = всё, кроме <head>, <header>, <nav>, <footer>, <script>, <style>, <svg>, <noscript>, <template>.
+
+Что сравниваем — два источника (--old / --new), каждый из них:
+  * папка (рабочее дерево или результат сборки):          build/avtoelektrik-pro  или  C:/repo
+  * коммит в git-репозитории — «путь_к_репо@ссылка»:      C:/repo@HEAD~1   C:/repo@f21c9c37   C:/repo@origin/main
+  * только подпапка источника — «…::подпапка»:            C:/repo@origin/main::site   (пути считаются от неё; --subdir тогда не нужен)
+Короткая запись для двух коммитов одного репо:             --repo C:/repo [--base HEAD~1] [--head HEAD]
+Какие папки считать сайтом — --subdir (можно несколько, можно шаблон): site | www | "*/site" (sites-www: <домен>/site).
+
+Примеры
+  # после коммита (так работает GitHub Action в репо сайтов): HEAD~1 против HEAD
+  python tools/text_loss_gate.py --repo C:/клоны/avtoelektrik-pro-www --subdir site
+  # ДО публикации: папка со свежей сборкой против ТЕКУЩЕГО боевого коммита (перед этим git -C <клон> fetch)
+  python tools/text_loss_gate.py --old C:/клоны/avtoelektrik-pro-www@origin/main::site --new build/avtoelektrik-pro
+  # то же, если сборку уже положили в клон сайта, но ещё не закоммитили: рабочее дерево против HEAD
+  python tools/text_loss_gate.py --old C:/клоны/avtoelektrik-pro-www@HEAD --new C:/клоны/avtoelektrik-pro-www --subdir site
+  # sites-www (9 сайтов): --subdir "*/site"; avtoelektrik-app: --subdir www; pdd-pro-www: --subdir site
+
+Код выхода: 0 — потерь нет; 1 — есть потеря (список печатается, публиковать/коммитить нельзя); 2 — сбой запуска
+(проверка НЕ выполнена — это не «зелёный»: чинить запуск, а не пропускать).
+Не блокирует, но печатает «⚠ Внимание»: на странице под порогом исчез целый абзац из 40+ слов (--warn-line-words, 0 — выключить).
+
+Исключения — файл docs/text-loss-ok.txt (ищется в корне репо сайта --new/--repo и рядом с этим инструментом). Строка:
+    страница | дата | слово Олега: <что именно Олег разрешил, своими словами>      (необязательно: «до 120 слов»)
+    /remont-startera/ | 2026-12-04 | слово Олега: «да, этот дубль убираем» до 120 слов
+Страница — адрес (/x/ или mir-auto.kz/x/) или путь файла (site/x/index.html). Строка без даты или без «слово Олега:» НЕ действует.
+Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
+
+Версия 1.0 (03.12.2026). Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
+"""
+import argparse
+import fnmatch
+import hashlib
+import html
+import os
+import re
+import subprocess
+import sys
+from html.parser import HTMLParser
+
+VERSION = "1.0"
+DEFAULT_MIN_WORDS = 25
+DEFAULT_MIN_PCT = 3.0
+OK_FILE_REL = "docs/text-loss-ok.txt"
+
+# что не считается видимым текстом страницы
+SKIP_TAGS = {"head", "header", "nav", "footer", "script", "style", "svg", "noscript", "template"}
+# блочные теги — граница «строки» (чтобы показать ушедшие строки, а не кашу из слов)
+BLOCK_TAGS = {
+    "address", "article", "aside", "blockquote", "body", "br", "caption", "dd", "details", "dialog", "div", "dl", "dt",
+    "fieldset", "figcaption", "figure", "form", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "legend", "li", "main", "menu",
+    "ol", "option", "p", "pre", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul", "button",
+    "label", "select", "textarea",
+}
+
+
+# ---------------------------------------------------------------- разбор страницы
+class _Visible(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.skip = 0
+        self.lines = []
+        self._cur = []
+
+    def _flush(self):
+        if self._cur:
+            s = " ".join("".join(self._cur).split())
+            if s:
+                self.lines.append(s)
+            self._cur = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "body":          # незакрытый <head> не должен «съесть» страницу
+            self.skip = 0
+        if tag in SKIP_TAGS:
+            self._flush()
+            self.skip += 1
+        elif tag in BLOCK_TAGS:
+            self._flush()
+
+    def handle_startendtag(self, tag, attrs):
+        # <svg/>, <br/>: счётчик пропуска не трогаем, br — граница строки
+        if tag in BLOCK_TAGS and tag not in SKIP_TAGS:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in SKIP_TAGS:
+            self._flush()
+            if self.skip:
+                self.skip -= 1
+        elif tag in BLOCK_TAGS:
+            self._flush()
+
+    def handle_data(self, data):
+        if not self.skip:
+            self._cur.append(data)
+
+    def close(self):
+        super().close()
+        self._flush()
+
+
+def visible_lines(raw):
+    """Байты страницы -> список строк видимого текста."""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    p = _Visible()
+    try:
+        p.feed(text)
+        p.close()
+    except Exception:  # битая вёрстка: берём, что успели
+        p._flush()
+    return p.lines
+
+
+def count_words(lines):
+    return sum(len(s.split()) for s in lines)
+
+
+_WORD = re.compile(r"\w+", re.U)
+
+
+def _tokens(s):
+    return _WORD.findall(s.casefold())
+
+
+def gone_lines(old_lines, new_lines, shingle=4, same=0.8):
+    """Строки старой версии, которых в новой нет. Строка, перенесённая или склеенная с соседней
+    (80 % её четвёрок слов есть в новой странице), потерей не считается."""
+    new_toks = []
+    for s in new_lines:
+        new_toks += _tokens(s)
+    new_sh = {tuple(new_toks[i:i + shingle]) for i in range(len(new_toks) - shingle + 1)}
+    new_keys = {" ".join(_tokens(s)) for s in new_lines}
+    out = []
+    for s in old_lines:
+        t = _tokens(s)
+        if not t or " ".join(t) in new_keys:
+            continue
+        if len(t) >= shingle:
+            sh = [tuple(t[i:i + shingle]) for i in range(len(t) - shingle + 1)]
+            if sum(1 for x in sh if x in new_sh) / len(sh) >= same:
+                continue
+        out.append(s)
+    return out
+
+
+# ---------------------------------------------------------------- источники
+def die(msg):
+    """Ошибка запуска (не потеря текста): код выхода 2."""
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def _git(repo, *args, inp=None):
+    return subprocess.run(["git", "-C", repo, *args], input=inp, capture_output=True)
+
+
+def _blob_sha(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+class Source:
+    """label, files() -> {путь_от_корня_источника: токен}, read(путь) -> bytes. Пути с «/»."""
+    label = "?"
+
+    def files(self):
+        raise NotImplementedError
+
+    def read(self, path):
+        raise NotImplementedError
+
+    def prefetch(self, paths):
+        pass
+
+
+class DirSource(Source):
+    def __init__(self, root):
+        self.root = os.path.abspath(root)
+        self.label = "папка " + root
+        self._cache = {}
+
+    def files(self):
+        out = {}
+        for d, dirs, fs in os.walk(self.root):
+            dirs[:] = [x for x in dirs if x not in (".git", "node_modules")]
+            for f in fs:
+                if f.lower().endswith((".html", ".htm")):
+                    full = os.path.join(d, f)
+                    rel = os.path.relpath(full, self.root).replace(os.sep, "/")
+                    out[rel] = None
+        return out
+
+    def read(self, path):
+        with open(os.path.join(self.root, path), "rb") as fh:
+            return fh.read()
+
+    def token(self, path):
+        return _blob_sha(self.read(path))
+
+
+class GitSource(Source):
+    def __init__(self, repo, ref):
+        self.repo, self.ref = os.path.abspath(repo), ref
+        self.label = f"{repo}@{ref}"
+        r = _git(self.repo, "rev-parse", "--verify", "-q", ref + "^{commit}")
+        if r.returncode:
+            die(f"ОШИБКА: в {repo} нет коммита «{ref}» (для Action нужен fetch-depth ≥ 2 или fetch базы).")
+        self.sha = r.stdout.decode().strip()
+        self._proc = None
+        self._tok = {}
+
+    def files(self):
+        r = _git(self.repo, "ls-tree", "-r", "-z", self.sha)
+        if r.returncode:
+            die("ОШИБКА git ls-tree: " + r.stderr.decode("utf-8", "replace"))
+        out = {}
+        for ent in r.stdout.split(b"\0"):
+            if not ent:
+                continue
+            meta, _, path = ent.partition(b"\t")
+            path = path.decode("utf-8", "replace")
+            if path.lower().endswith((".html", ".htm")):
+                out[path] = meta.split()[2].decode()
+        self._tok = out
+        return out
+
+    def token(self, path):
+        return self._tok[path]
+
+    def _promisor_remote(self):
+        r = _git(self.repo, "config", "--get", "extensions.partialclone")
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.decode().strip()
+        r = _git(self.repo, "config", "--get-regexp", r"^remote\..*\.promisor$")
+        for line in r.stdout.decode().splitlines():
+            k, _, v = line.partition(" ")
+            if v.strip() == "true":
+                return k.split(".")[1]
+        return ""
+
+    def prefetch(self, paths):
+        """В частичном клоне (--filter=blob:none) одним запросом докачать нужные страницы, а не по одной."""
+        remote = self._promisor_remote()
+        if not remote:
+            return
+        shas = [self._tok[p] for p in paths if p in self._tok]
+        if not shas:
+            return
+        for i in range(0, len(shas), 5000):
+            _git(self.repo, "fetch", remote, "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no",
+                 "--filter=blob:none", "--stdin", inp=("\n".join(shas[i:i + 5000]) + "\n").encode())
+
+    def read(self, path):
+        if self._proc is None:
+            self._proc = subprocess.Popen(["git", "-C", self.repo, "cat-file", "--batch"],
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self._proc.stdin.write((self._tok[path] + "\n").encode())
+        self._proc.stdin.flush()
+        head = self._proc.stdout.readline().split()
+        if len(head) < 3 or head[1] != b"blob":
+            die(f"ОШИБКА: не удалось прочитать {path} из {self.label}")
+        size = int(head[2])
+        data = self._proc.stdout.read(size)
+        self._proc.stdout.read(1)
+        return data
+
+
+class SubSource(Source):
+    """Часть источника: только файлы под подпапкой, пути — от неё (build/x против клон@HEAD::site)."""
+
+    def __init__(self, inner, sub):
+        self.inner, self.sub = inner, sub.strip("/")
+        self.label = f"{inner.label}::{self.sub}"
+
+    def files(self):
+        pre = self.sub + "/"
+        return {p[len(pre):]: t for p, t in self.inner.files().items() if p.startswith(pre)}
+
+    def token(self, path):
+        return self.inner.token(self.sub + "/" + path)
+
+    def read(self, path):
+        return self.inner.read(self.sub + "/" + path)
+
+    def prefetch(self, paths):
+        self.inner.prefetch([self.sub + "/" + p for p in paths])
+
+
+def split_spec(spec):
+    """«что::подпапка» -> (что, подпапка|'')"""
+    if "::" in spec:
+        a, _, b = spec.rpartition("::")
+        return a, b
+    return spec, ""
+
+
+def make_source(spec):
+    base, sub = split_spec(spec)
+    if os.path.isdir(base):
+        src = DirSource(base)
+    elif "@" in base and os.path.isdir(base.rsplit("@", 1)[0]):
+        src = GitSource(*base.rsplit("@", 1))
+    else:
+        die(f"ОШИБКА: «{spec}» — не папка и не «путь_к_репо@коммит»")
+    return SubSource(src, sub) if sub else src
+
+
+# ---------------------------------------------------------------- страницы, адреса, исключения
+def split_root(path, subdirs):
+    """-> (host, url_path) или None, если файл вне --subdir. subdirs=[''] — всё дерево."""
+    parts = path.split("/")
+    for sd in subdirs:
+        sp = [x for x in sd.strip("/").split("/") if x]
+        n = len(sp)
+        if n == 0:
+            return "", "/" + "/".join(parts)
+        if len(parts) > n and fnmatch.fnmatchcase("/".join(parts[:n]), "/".join(sp)):
+            return (parts[0] if n > 1 else ""), "/" + "/".join(parts[n:])
+    return None
+
+
+def url_of(rest):
+    rest = re.sub(r"index\.html?$", "", rest)
+    return rest if rest else "/"
+
+
+def norm_key(s):
+    s = s.strip()
+    s = re.sub(r"^https?://", "", s)
+    s = re.sub(r"index\.html?$", "", s)
+    return s.strip("/")
+
+
+def page_keys(path, host, url):
+    keys = {norm_key(path)}
+    keys.add(norm_key(host + url) if host else norm_key(url))
+    return keys
+
+
+def load_ok(files):
+    """-> (записи [(ключ, дата, до_слов|None, текст, файл, номер)], предупреждения)."""
+    entries, warns = [], []
+    seen = set()
+    for f in files:
+        f = os.path.abspath(f)
+        if f in seen or not os.path.isfile(f):
+            continue
+        seen.add(f)
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for n, line in enumerate(fh, 1):
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = [p.strip() for p in line.split("|")]
+                ok = len(parts) >= 3 and re.search(r"\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4}", parts[1] or "") \
+                    and re.match(r"(?i)слово\s+олега\s*:\s*\S{3,}", "|".join(parts[2:]))
+                if not ok:
+                    warns.append(f"{os.path.basename(os.path.dirname(f))}/{os.path.basename(f)}:{n}: строка не действует "
+                                 f"(нужно: страница | дата | слово Олега: …) — «{line[:80]}»")
+                    continue
+                m = re.search(r"до\s+(\d+)\s+слов", "|".join(parts[2:]), re.I)
+                entries.append((norm_key(parts[0]), parts[1], int(m.group(1)) if m else None,
+                                "|".join(parts[2:]), f, n))
+    return entries, warns
+
+
+def find_ok_files(args):
+    """docs/text-loss-ok.txt: в репо/папке «как стало», в репо/папке «как было», рядом с инструментом (src/docs, <репо>/.github/)."""
+    cands = list(args.ok_file or [])
+    if not args.ok_file:
+        roots = []
+        for spec in (args.new, args.old):
+            base = split_spec(spec)[0]
+            roots.append(base.rsplit("@", 1)[0] if (not os.path.isdir(base) and "@" in base) else base)
+        here = os.path.dirname(os.path.abspath(__file__))
+        roots += [os.path.join(here, ".."), os.path.join(here, "..", "..")]
+        cands += [os.path.join(r, OK_FILE_REL) for r in roots]
+    return cands
+
+
+# ---------------------------------------------------------------- сравнение
+def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0):
+    ofiles, nfiles = old.files(), new.files()
+    opaths = {p: split_root(p, subdirs) for p in ofiles}
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    opaths = {p: v for p, v in opaths.items() if v}
+    npaths = {p: v for p, v in npaths.items() if v}
+
+    # какие страницы реально изменились (одинаковый git-хеш — не читаем)
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = []
+    for p in npaths:
+        if p in opaths:
+            if tok(old, ofiles, p) != tok(new, nfiles, p):
+                changed.append(p)
+    vanished = [p for p in opaths if p not in npaths]
+    old.prefetch(changed + vanished)
+    new.prefetch(changed)
+
+    rows = []
+    total_old = total_new = 0
+    # сумма слов — только по изменённым страницам (неизменённые не читаем)
+    for p in changed:
+        host, rest = npaths[p]
+        ol = visible_lines(old.read(p))
+        nl = visible_lines(new.read(p))
+        a, b = count_words(ol), count_words(nl)
+        total_old += a
+        total_new += b
+        loss = a - b
+        flagged = a > 0 and loss >= min_words and loss * 100.0 / a >= min_pct
+        gone = gone_lines(ol, nl) if (flagged or (warn_line_words and loss > 0)) else []
+        warn = [] if flagged else [x for x in gone if len(x.split()) >= warn_line_words > 0]
+        rows.append(dict(path=p, host=host, url=url_of(rest), old=a, new=b, flagged=flagged,
+                         gone=gone if flagged else [], warn=warn, kind="drop"))
+    for p in vanished:
+        host, rest = opaths[p]
+        ol = visible_lines(old.read(p))
+        a = count_words(ol)
+        total_old += a
+        rows.append(dict(path=p, host=host, url=url_of(rest), old=a, new=0, flagged=True, gone=ol, warn=[], kind="gone"))
+    added = [p for p in npaths if p not in opaths]
+    stats = dict(pages_old=len(opaths), pages_new=len(npaths), changed=len(changed), added=len(added),
+                 vanished=len(vanished), words_old=total_old, words_new=total_new)
+    return rows, stats
+
+
+def addr(r):
+    return (r["host"] + r["url"]) if r["host"] else r["url"]
+
+
+def apply_ok(rows, entries):
+    allowed = []
+    for r in rows:
+        if not r["flagged"]:
+            continue
+        keys = page_keys(r["path"], r["host"], r["url"])
+        loss = r["old"] - r["new"]
+        for key, date, limit, text, f, n in entries:
+            if key in keys and (limit is None or loss <= limit):
+                r["flagged"] = False
+                r["ok"] = f"{date}: {text}"
+                allowed.append(r)
+                break
+    return allowed
+
+
+# ---------------------------------------------------------------- вывод
+def render(rows, stats, args, allowed, warns, ok_note, old, new, md=False):
+    bad = sorted([r for r in rows if r["flagged"]], key=lambda r: r["new"] - r["old"])
+    L = []
+    h = (lambda s: f"### {s}") if md else (lambda s: s)
+    L.append(f"Гейт «ничего не потерялось» v{VERSION}: {old.label}  →  {new.label}")
+    L.append(f"Порог: страница теряет ≥ {args.min_words} слов И ≥ {args.min_pct:g} %, либо исчезла. "
+             f"Страниц: было {stats['pages_old']}, стало {stats['pages_new']}; изменено {stats['changed']}, "
+             f"добавлено {stats['added']}, исчезло {stats['vanished']}. "
+             f"Слов на изменённых страницах: {stats['words_old']} → {stats['words_new']} "
+             f"({stats['words_new'] - stats['words_old']:+d}).")
+    for w in warns:
+        L.append("⚠ " + w)
+    if ok_note:
+        L.append("⚠ " + ok_note)
+    for r in allowed:
+        L.append(f"✔ разрешено словом Олега: {addr(r)} ({r['old']}→{r['new']}) — {r['ok']}")
+    warned = [r for r in rows if r.get("warn") and not r["flagged"]]
+    if not bad:
+        L.append("ПОТЕРЬ ТЕКСТА НЕТ ✅" if not md else "Потерь текста нет.")
+        _render_warn(L, warned, args, md)
+        return "\n".join(L)
+    L.append("")
+    L.append(f"ПОТЕРЯ ТЕКСТА ❌ — страниц: {len(bad)}. Не публиковать и не коммитить, пока Олег не ответил по каждой.")
+    for i, r in enumerate(bad):
+        L.append("")
+        if i >= args.max_pages:
+            L.append(("- " if md else "  ") + f"{addr(r)}: {r['old']}→{r['new']} слов")
+            continue
+        if r["kind"] == "gone":
+            L.append(h(f"{addr(r)} — СТРАНИЦА ИСЧЕЗЛА (было {r['old']} слов)  [{r['path']}]"))
+        else:
+            d = r["old"] - r["new"]
+            L.append(h(f"{addr(r)} — было {r['old']}, стало {r['new']} слов (−{d}, −{d * 100.0 / r['old']:.1f} %)  [{r['path']}]"))
+        gone = r["gone"]
+        if gone:
+            gw = sum(len(s.split()) for s in gone)
+            L.append(f"ушло строк: {len(gone)} (≈{gw} слов); самые длинные:" if len(gone) > args.max_lines
+                     else f"ушедшие строки ({len(gone)}, ≈{gw} слов):")
+            show = sorted(gone, key=lambda s: -len(s.split()))[:args.max_lines] if len(gone) > args.max_lines else gone
+            for s in show:
+                s = s if len(s) <= 400 else s[:397] + "…"
+                L.append(("- " if md else "  - ") + s)
+            if len(gone) > args.max_lines:
+                L.append(f"  … и ещё {len(gone) - args.max_lines}")
+        else:
+            L.append("(отдельных ушедших строк нет: текст сжат/склеен — сравните страницы целиком)")
+    _render_warn(L, warned, args, md)
+    L.append("")
+    L.append("Что делать: показать список Олегу (в «Главную»). Вернуть смысл — или, если Олег сказал «да, это дубль/вода», "
+             f"записать его слово в {OK_FILE_REL} (только по его «да»).")
+    return "\n".join(L)
+
+
+def _render_warn(L, warned, args, md):
+    """Не блокирует: страница под порогом, но абзац целиком исчез (как «Меня зовут Олег…» на большой странице)."""
+    if not warned:
+        return
+    L.append("")
+    L.append(f"⚠ Внимание (не блокирует): на {len(warned)} стр. под порогом исчезли абзацы ≥ {args.warn_line_words} слов — "
+             "если это не правка смысла, оставьте; если не уверены — покажите Олегу:")
+    for r in sorted(warned, key=lambda r: -max(len(x.split()) for x in r["warn"]))[:10]:
+        L.append(("- " if md else "  ") + f"{addr(r)} ({r['old']}→{r['new']}):")
+        for x in r["warn"][:3]:
+            L.append(("  - " if md else "      - ") + (x if len(x) <= 300 else x[:297] + "…"))
+
+
+def main(argv=None):
+    try:   # консоль Windows (cp1251) не умеет ⚠ ✅ ❌; вывод всегда в UTF-8
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    ap = argparse.ArgumentParser(description="Гейт потерь видимого текста между двумя версиями сайта",
+                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap.add_argument("--old", help="папка | путь_к_репо@коммит | …::подпапка — как было")
+    ap.add_argument("--new", help="папка | путь_к_репо@коммит | …::подпапка — как стало")
+    ap.add_argument("--repo", help="короткая запись: репо, сравнить --base с --head")
+    ap.add_argument("--base", default="HEAD~1")
+    ap.add_argument("--head", default="HEAD")
+    ap.add_argument("--subdir", action="append", help="папка сайта в репо (site, www, \"*/site\"); можно несколько")
+    ap.add_argument("--min-words", type=int, default=DEFAULT_MIN_WORDS)
+    ap.add_argument("--min-pct", type=float, default=DEFAULT_MIN_PCT)
+    ap.add_argument("--ok-file", action="append", help="файл исключений (по умолчанию docs/text-loss-ok.txt)")
+    ap.add_argument("--md", help="записать отчёт в Markdown (для issue) в этот файл")
+    ap.add_argument("--warn-line-words", type=int, default=40,
+                    help="предупреждать (не блокируя), если на странице под порогом исчез абзац из N+ слов; 0 — выключить")
+    ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
+    ap.add_argument("--max-pages", type=int, default=60, help="сколько страниц подробно печатать (остальные — списком)")
+    args = ap.parse_args(argv)
+
+    if args.repo:
+        if args.old or args.new:
+            ap.error("--repo не сочетается с --old/--new")
+        args.old, args.new = f"{args.repo}@{args.base}", f"{args.repo}@{args.head}"
+    if not args.old or not args.new:
+        ap.error("нужно --repo или пара --old/--new")
+    subdirs = args.subdir or [""]
+
+    old, new = make_source(args.old), make_source(args.new)
+    rows, stats = compare(old, new, subdirs, args.min_words, args.min_pct, args.warn_line_words)
+
+    entries, warns = load_ok(find_ok_files(args))
+    # файл исключений менялся между версиями? — напомнить, что запись должна быть по слову Олега
+    ok_note = ""
+    old_g = old.inner if isinstance(old, SubSource) else old
+    new_g = new.inner if isinstance(new, SubSource) else new
+    if isinstance(old_g, GitSource) and isinstance(new_g, GitSource) and old_g.repo == new_g.repo:
+        a = _git(old_g.repo, "rev-parse", "-q", "--verify", f"{old_g.sha}:{OK_FILE_REL}").stdout
+        b = _git(new_g.repo, "rev-parse", "-q", "--verify", f"{new_g.sha}:{OK_FILE_REL}").stdout
+        if a != b:
+            ok_note = f"в этом диапазоне менялся {OK_FILE_REL}: проверьте, что каждая запись — со словом Олега"
+    allowed = apply_ok(rows, entries)
+
+    bad = [r for r in rows if r["flagged"]]
+    text = render(rows, stats, args, allowed, warns, ok_note, old, new)
+    if len(bad) > args.max_pages:       # слишком много страниц — подробно только худшие
+        extra = sorted(bad, key=lambda r: r["new"] - r["old"])[args.max_pages:]
+        for r in extra:
+            r["gone"] = []
+        text += "\n\nСтраницы сверх первых %d без подробностей: %s" % (
+            args.max_pages, ", ".join(addr(r) for r in extra[:200]))
+    print(text)
+    if args.md:
+        md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+        if len(md) > 60000:
+            md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
+        with open(args.md, "w", encoding="utf-8") as fh:
+            fh.write(md + "\n")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except Exception as e:      # сбой инструмента — НЕ «потеря текста»: код 2, чтобы их не путать
+        import traceback
+        traceback.print_exc()
+        print(f"ОШИБКА инструмента ({type(e).__name__}: {e}) — проверка не выполнена (код 2).", file=sys.stderr)
+        sys.exit(2)

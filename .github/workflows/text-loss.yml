@@ -1,0 +1,109 @@
+# Страховка «ничего не потерялось» (Олег 03.12.2026: «нужно сделать так, чтобы были проверки, чтобы тексты не терялись»).
+# После каждого пуша в main, где меняются страницы сайта (site/**/*.html), сравнивает видимый текст страниц ДО пуша и ПОСЛЕ
+# (всё, что пришло этим пушем; если база недоступна — предыдущий коммит).
+# Страница потеряла ≥ 25 слов И ≥ 3 %, либо исчезла → задача КРАСНАЯ и в репозитории открывается (или дополняется)
+# issue «Потери текста» со списком ушедших строк — Олегу приходит письмо.
+# Сам инструмент — .github/text_loss_gate.py (копия tools/text_loss_gate.py из avtoelektrik-src, только stdlib, секретов нет).
+# Исключения — docs/text-loss-ok.txt: строка «страница | дата | слово Олега: …», пишется ТОЛЬКО по «да» Олега.
+# Прогон короткий: Python без установок, страницы докачиваются только изменённые (--filter=blob:none).
+# Проверка вручную: Actions → «Потери текста» → Run workflow (base — коммит, с которым сравнить; issue=false — без issue).
+name: Потери текста
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**/*.html'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Коммит, с которым сравнить (пусто — предыдущий коммит)'
+        required: false
+        default: ''
+      issue:
+        description: 'Открывать issue при потере (false — только красная задача)'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: text-loss
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            .github
+            docs
+
+      - name: База сравнения
+        id: base
+        env:
+          BEFORE: ${{ inputs.base || github.event.before }}
+        run: |
+          BASE="${BEFORE:-}"
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --no-tags --depth=1 --filter=blob:none origin "$BASE" 2>/dev/null || BASE=""
+          else
+            BASE=""
+          fi
+          if [ -z "$BASE" ]; then
+            git fetch --no-tags --depth=2 --filter=blob:none origin "$GITHUB_SHA" 2>/dev/null || true
+            BASE="$(git rev-parse -q --verify 'HEAD~1^{commit}' || true)"
+          fi
+          if [ -z "$BASE" ]; then
+            echo "::notice::Нет коммита для сравнения (первый коммит?) — проверка пропущена"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$BASE" >> "$GITHUB_OUTPUT"
+            echo "Сравниваем ${BASE:0:8} → ${GITHUB_SHA:0:8}"
+          fi
+
+      - name: Гейт текста
+        id: gate
+        if: steps.base.outputs.skip != 'true'
+        run: |
+          set +e
+          python3 .github/text_loss_gate.py --repo . --base "${{ steps.base.outputs.sha }}" --head HEAD --subdir site --md "$RUNNER_TEMP/loss.md" | tee "$RUNNER_TEMP/loss.txt"
+          rc="${PIPESTATUS[0]}"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" != "0" ]; then { echo "## Потери текста"; echo; cat "$RUNNER_TEMP/loss.md"; } >> "$GITHUB_STEP_SUMMARY"; fi
+          exit 0
+
+      - name: Issue «Потери текста»
+        if: steps.gate.outputs.rc == '1' && inputs.issue != 'false'
+        run: |
+          TITLE="Потери текста"
+          {
+            echo "@${{ github.repository_owner }} — после коммита [${GITHUB_SHA:0:8}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) со страниц сайта пропал текст."
+            echo "Запуск: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo
+            echo "Верните смысл или, если это дубль/вода, скажите «да» — тогда слово запишут в \`docs/text-loss-ok.txt\`."
+            echo
+            cat "$RUNNER_TEMP/loss.md"
+          } > "$RUNNER_TEMP/body.md"
+          N="$(gh issue list --state open --limit 100 --json number,title --jq '.[] | select(.title=="Потери текста") | .number' | head -1)"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi
+
+      - name: Итог
+        if: steps.gate.outputs.rc != '' && steps.gate.outputs.rc != '0'
+        run: |
+          echo "::error::Потеря текста (код ${{ steps.gate.outputs.rc }}) — список в логе и в сводке запуска"
+          exit 1
