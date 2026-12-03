@@ -34,7 +34,7 @@
 Страница — адрес (/x/ или mir-auto.kz/x/) или путь файла (site/x/index.html). Строка без даты или без «слово Олега:» НЕ действует.
 Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
 
-Версия 1.2 (03.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
+Версия 1.3 (03.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
 import fnmatch
@@ -46,7 +46,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.2"
+VERSION = "1.3"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -483,6 +483,13 @@ def render(rows, stats, args, allowed, warns, ok_note, old, new, md=False):
         return "\n".join(L)
     L.append("")
     L.append(f"ПОТЕРЯ ТЕКСТА ❌ — страниц: {len(bad)}. Не публиковать и не коммитить, пока Олег не ответил по каждой.")
+    ml = args.md_max_lines if md else args.max_lines      # в issue строк меньше: у GitHub лимит на длину текста
+    if len(bad) > 3:                                      # сначала весь список страниц одним взглядом, потом подробности
+        L.append("")
+        L.append("Все страницы:")
+        for r in bad:
+            L.append(("- " if md else "  ") + (f"{addr(r)} — ИСЧЕЗЛА (было {r['old']})" if r["kind"] == "gone"
+                     else f"{addr(r)} — {r['old']}→{r['new']} слов (−{r['old'] - r['new']}, −{(r['old'] - r['new']) * 100.0 / r['old']:.0f} %)"))
     for i, r in enumerate(bad):
         L.append("")
         if i >= args.max_pages:
@@ -496,14 +503,15 @@ def render(rows, stats, args, allowed, warns, ok_note, old, new, md=False):
         gone = r["gone"]
         if gone:
             gw = sum(len(s.split()) for s in gone)
-            L.append(f"ушло строк: {len(gone)} (≈{gw} слов); самые длинные:" if len(gone) > args.max_lines
+            L.append(f"ушло строк: {len(gone)} (≈{gw} слов); самые длинные:" if len(gone) > ml
                      else f"ушедшие строки ({len(gone)}, ≈{gw} слов):")
-            show = sorted(gone, key=lambda s: -len(s.split()))[:args.max_lines] if len(gone) > args.max_lines else gone
+            show = sorted(gone, key=lambda s: -len(s.split()))[:ml] if len(gone) > ml else gone
+            cap = 220 if md else 400
             for s in show:
-                s = s if len(s) <= 400 else s[:397] + "…"
+                s = s if len(s) <= cap else s[:cap - 3] + "…"
                 L.append(("- " if md else "  - ") + s)
-            if len(gone) > args.max_lines:
-                L.append(f"  … и ещё {len(gone) - args.max_lines}")
+            if len(gone) > ml:
+                L.append(f"  … и ещё {len(gone) - ml}")
         else:
             L.append("(отдельных ушедших строк нет: текст сжат/склеен — сравните страницы целиком)")
     _render_warn(L, warned, args, md)
@@ -548,6 +556,7 @@ def main(argv=None):
                     help="предупреждать (не блокируя), если на странице под порогом исчез абзац из N+ слов; 0 — выключить")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
+    ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
     ap.add_argument("--max-pages", type=int, default=60, help="сколько страниц подробно печатать (остальные — списком)")
     args = ap.parse_args(argv)
 
@@ -568,9 +577,10 @@ def main(argv=None):
     old_g = old.inner if isinstance(old, SubSource) else old
     new_g = new.inner if isinstance(new, SubSource) else new
     if isinstance(old_g, GitSource) and isinstance(new_g, GitSource) and old_g.repo == new_g.repo:
-        a = _git(old_g.repo, "rev-parse", "-q", "--verify", f"{old_g.sha}:{OK_FILE_REL}").stdout
-        b = _git(new_g.repo, "rev-parse", "-q", "--verify", f"{new_g.sha}:{OK_FILE_REL}").stdout
-        if a != b:
+        def _entries(g):     # только записи (без шапки-комментариев): пустой файл → пустой файл не считается изменением
+            t = _git(g.repo, "show", f"{g.sha}:{OK_FILE_REL}").stdout.decode("utf-8", "replace")
+            return {x.strip() for x in t.splitlines() if x.strip() and not x.strip().startswith("#")}
+        if _entries(old_g) != _entries(new_g):
             ok_note = f"в этом диапазоне менялся {OK_FILE_REL}: проверьте, что каждая запись — со словом Олега"
     allowed = apply_ok(rows, entries)
 
@@ -578,7 +588,11 @@ def main(argv=None):
     text = render(rows, stats, args, allowed, warns, ok_note, old, new)
     print(text)
     if args.md:
-        md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+        for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
+            args.md_max_lines = min(args.md_max_lines, ml)
+            md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+            if len(md) <= 55000:
+                break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
