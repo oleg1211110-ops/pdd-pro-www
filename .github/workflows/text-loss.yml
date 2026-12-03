@@ -24,6 +24,10 @@ on:
         description: 'Открывать issue при потере (false — только красная задача)'
         required: false
         default: 'true'
+      note:
+        description: 'Пояснение — первой строкой в issue (необязательно, для ручных запусков)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -85,10 +89,14 @@ jobs:
 
       - name: Issue «Потери текста»
         if: steps.gate.outputs.rc == '1' && inputs.issue != 'false'
+        env:
+          NOTE: ${{ inputs.note }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           TITLE="Потери текста"
           {
-            echo "@${{ github.repository_owner }} — после коммита [${GITHUB_SHA:0:8}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) со страниц сайта пропал текст."
+            if [ -n "${NOTE:-}" ]; then echo "$NOTE"; echo; fi
+            echo "@${{ github.repository_owner }} — между коммитами [${BASE_SHA:0:8}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${BASE_SHA}) и [${GITHUB_SHA:0:8}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) со страниц сайта пропал текст."
             echo "Запуск: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo
             echo "Верните смысл или, если это дубль/вода, скажите «да» — тогда слово запишут в \`docs/text-loss-ok.txt\`."
