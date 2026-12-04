@@ -317,6 +317,8 @@ def make_source(spec):
 # ---------------------------------------------------------------- страницы, адреса, исключения
 def split_root(path, subdirs):
     """-> (host, url_path) или None, если файл вне --subdir. subdirs=[''] — всё дерево."""
+    if re.match(r"(?:.*/)?(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html?$", path, re.I):   # файлы подтверждения прав поисковиков (Google/Yandex) — служебные, не страницы сайта
+        return None
     parts = path.split("/")
     for sd in subdirs:
         sp = [x for x in sd.strip("/").split("/") if x]
