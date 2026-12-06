@@ -34,7 +34,12 @@
 Страница — адрес (/x/ или mir-auto.kz/x/) или путь файла (site/x/index.html). Строка без даты или без «слово Олега:» НЕ действует.
 Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
 
-Версия 1.3 (03.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
+Индексация (1.4, Олег 06.12.2026: «перед публикацией всех моментов обязательно проверять чтобы было индексирование
+разрешено»): тем же запуском — страница была открыта для поиска и стала noindex; со страницы пропали счётчики Google/Яндекса;
+robots.txt стал закрывать сайт (Disallow: /); пропал sitemap.xml → код 1. Сравнивается только «было → стало»: новые
+страницы с noindex и давно закрытые по задумке (корень pdd-pro.kz — выбор языка) не мешают.
+
+Версия 1.4 (06.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
 import fnmatch
@@ -46,7 +51,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.3"
+VERSION = "1.4"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -180,6 +185,10 @@ class Source:
     def prefetch(self, paths):
         pass
 
+    def read_any(self, path):
+        """Любой файл (robots.txt, sitemap.xml) — bytes или None, если его нет."""
+        return None
+
 
 class DirSource(Source):
     def __init__(self, root):
@@ -200,6 +209,13 @@ class DirSource(Source):
 
     def read(self, path):
         with open(os.path.join(self.root, path), "rb") as fh:
+            return fh.read()
+
+    def read_any(self, path):
+        full = os.path.join(self.root, path)
+        if not os.path.isfile(full):
+            return None
+        with open(full, "rb") as fh:
             return fh.read()
 
     def token(self, path):
@@ -235,6 +251,10 @@ class GitSource(Source):
 
     def token(self, path):
         return self._tok[path]
+
+    def read_any(self, path):
+        r = _git(self.repo, "show", f"{self.sha}:{path}")
+        return r.stdout if r.returncode == 0 else None
 
     def _promisor_remote(self):
         r = _git(self.repo, "config", "--get", "extensions.partialclone")
@@ -293,6 +313,9 @@ class SubSource(Source):
 
     def prefetch(self, paths):
         self.inner.prefetch([self.sub + "/" + p for p in paths])
+
+    def read_any(self, path):
+        return self.inner.read_any(self.sub + "/" + path)
 
 
 def split_spec(spec):
@@ -441,6 +464,85 @@ def compare(old, new, subdirs, min_words, min_pct, warn_line_words=0, host=""):
     return rows, stats
 
 
+# ---------------------------------------------------------------- индексация (Олег 06.12.2026)
+def _closed(raw):
+    """meta robots / googlebot / yandex с noindex."""
+    s = raw[:300000].decode("utf-8", "replace")
+    for m in re.finditer(r"<meta\b[^>]*>", s, re.I):
+        tag = m.group(0).lower()
+        if re.search(r"name\s*=\s*[\"']?(robots|googlebot|yandex)\b", tag) and "noindex" in tag:
+            return True
+    return False
+
+
+def _counters(raw):
+    s = raw.decode("utf-8", "replace")
+    return "googletagmanager.com" in s or "mc.yandex.ru" in s
+
+
+def _robots_closed(raw):
+    """Для каких роботов robots.txt закрывает сайт целиком (Disallow: /)."""
+    agent, out = None, set()
+    for line in (raw or b"").decode("utf-8", "replace").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if ":" not in line:
+            continue
+        k, v = [x.strip() for x in line.split(":", 1)]
+        k = k.lower()
+        if k == "user-agent":
+            agent = v.lower()
+        elif k == "disallow" and v == "/" and agent in ("*", "googlebot", "yandex"):
+            out.add(agent)
+    return out
+
+
+def index_check(old, new, subdirs, host=""):
+    """-> [(путь, сайт, адрес, что случилось)] — только ухудшения «было → стало». Неизменённые страницы не читаем."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = [p for p in npaths if p in ofiles and tok(old, ofiles, p) != tok(new, nfiles, p)]
+    old.prefetch(changed)
+    new.prefetch(changed)
+    probs = []
+    for p in changed:
+        hst, rest = npaths[p]
+        oraw, nraw = old.read(p), new.read(p)
+        if not _closed(oraw) and _closed(nraw):
+            probs.append((p, hst, url_of(rest), "была открыта для поиска — стала noindex"))
+        if _counters(oraw) and not _counters(nraw):
+            probs.append((p, hst, url_of(rest), "пропали счётчики Google/Яндекса (собрано не в боевом режиме?)"))
+    roots = sorted({(p[:-len(p.rsplit("/", 1)[-1])], hst) for p, (hst, rest) in npaths.items() if url_of(rest) == "/"})
+    for pre, hst in roots:
+        ro, rn = old.read_any(pre + "robots.txt"), new.read_any(pre + "robots.txt")
+        newly = _robots_closed(rn) - _robots_closed(ro)
+        if newly:
+            probs.append((pre + "robots.txt", hst, "/robots.txt", "robots.txt закрывает сайт (Disallow: / для " + ", ".join(sorted(newly)) + ")"))
+        if old.read_any(pre + "sitemap.xml") is not None and new.read_any(pre + "sitemap.xml") is None:
+            probs.append((pre + "sitemap.xml", hst, "/sitemap.xml", "пропала карта сайта sitemap.xml"))
+    return probs
+
+
+def render_index(idx, allowed, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ индексация, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if not idx:
+        L.append("ИНДЕКСАЦИЯ НЕ ХУЖЕ, ЧЕМ БЫЛО ✅" if not md else "Индексация не хуже, чем была.")
+        return "\n".join(L)
+    L.append(f"ЗАКРЫВАЕТСЯ ОТ ПОИСКА ❌ — {len(idx)}. Не публиковать: Google и Яндекс выкинут из выдачи. "
+             "Собрать в боевом режиме (avtoelektrik-pro: AEP_PROD=1) или убрать noindex.")
+    for p, hst, url, why in idx[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    if len(idx) > 200:
+        L.append(f"  … и ещё {len(idx) - 200}")
+    return "\n".join(L)
+
+
 def addr(r):
     return (r["host"] + r["url"]) if r["host"] else r["url"]
 
@@ -587,19 +689,24 @@ def main(argv=None):
     allowed = apply_ok(rows, entries)
 
     bad = [r for r in rows if r["flagged"]]
-    text = render(rows, stats, args, allowed, warns, ok_note, old, new)
+    idx, idx_ok = [], []
+    for p, hst, url, why in index_check(old, new, subdirs, args.host):
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (idx_ok.append((p, hst, url, why, ok)) if ok else idx.append((p, hst, url, why)))
+    text = render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
-            md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+            md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if bad else 0
+    return 1 if (bad or idx) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
@@ -615,7 +722,7 @@ def guard(repo, new_dir, subdir, host="", ref=None):
         argv += ["--host", host]
     rc = main(argv)
     if rc:
-        sys.exit(f"СТОП: гейт потерь текста (код {rc}) — публикацию не продолжаю, ничего не коммитить. "
+        sys.exit(f"СТОП: гейт потерь текста / индексации (код {rc}) — публикацию не продолжаю, ничего не коммитить. "
                  "Список выше: вернуть смысл или показать Олегу («Главную»). Код 2 — сбой самой проверки.")
     return 0
 
