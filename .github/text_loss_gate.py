@@ -39,7 +39,12 @@
 robots.txt стал закрывать сайт (Disallow: /); пропал sitemap.xml → код 1. Сравнивается только «было → стало»: новые
 страницы с noindex и давно закрытые по задумке (корень pdd-pro.kz — выбор языка) не мешают.
 
-Версия 1.4 (06.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
+Картинки, ссылки, переходы (1.5, Олег 07.12.2026: «нужно организовать так чтобы ничего не терялось картинки тексты
+количество текста переходы ссылки»): тем же запуском — на странице стало меньше картинок; у картинок пропали размеры
+(width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
+(redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
+
+Версия 1.5 (07.12.2026); 1.4 (06.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
 import fnmatch
@@ -51,7 +56,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.4"
+VERSION = "1.5"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -189,6 +194,10 @@ class Source:
         """Любой файл (robots.txt, sitemap.xml) — bytes или None, если его нет."""
         return None
 
+    def all_files(self):
+        """Все файлы источника (не только страницы) — set путей с «/»."""
+        return set()
+
 
 class DirSource(Source):
     def __init__(self, root):
@@ -217,6 +226,14 @@ class DirSource(Source):
             return None
         with open(full, "rb") as fh:
             return fh.read()
+
+    def all_files(self):
+        out = set()
+        for d, dirs, fs in os.walk(self.root):
+            dirs[:] = [x for x in dirs if x not in (".git", "node_modules")]
+            for f in fs:
+                out.add(os.path.relpath(os.path.join(d, f), self.root).replace(os.sep, "/"))
+        return out
 
     def token(self, path):
         # CRLF/LF не считаем изменением: в git страницы лежат с LF, а файлы сборки на Windows бывают с CRLF
@@ -251,6 +268,14 @@ class GitSource(Source):
 
     def token(self, path):
         return self._tok[path]
+
+    def all_files(self):
+        if getattr(self, "_all", None) is None:
+            r = _git(self.repo, "ls-tree", "-r", "-z", "--name-only", self.sha)
+            if r.returncode:
+                die("ОШИБКА git ls-tree: " + r.stderr.decode("utf-8", "replace"))
+            self._all = {x.decode("utf-8", "replace") for x in r.stdout.split(b"\0") if x}
+        return self._all
 
     def read_any(self, path):
         r = _git(self.repo, "show", f"{self.sha}:{path}")
@@ -316,6 +341,10 @@ class SubSource(Source):
 
     def read_any(self, path):
         return self.inner.read_any(self.sub + "/" + path)
+
+    def all_files(self):
+        pre = self.sub + "/"
+        return {p[len(pre):] for p in self.inner.all_files() if p.startswith(pre)}
 
 
 def split_spec(spec):
@@ -543,6 +572,234 @@ def render_index(idx, allowed, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
+# Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
+# Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
+_IMG_TAG = re.compile(rb"<img\b[^>]*>", re.I)
+_A_HREF = re.compile(rb"<a\b[^>]*?\bhref\s*=\s*[\"']([^\"']*)[\"']", re.I)
+_REF = re.compile(rb"\b(?:src|href|srcset|poster|data-src)\s*=\s*[\"']([^\"']+)[\"']", re.I)
+_REDIR = re.compile(r"\blocation\s*(=|~\*?|\^~)?\s*(\S+)\s*\{[^}]*\breturn\s+30[1278]\b"
+                    r"|\brewrite\s+(\S+)\s+\S+\s+(?:permanent|redirect)\s*;", re.I)
+_REDIR_FILE = re.compile(r"(?:^|/)redirects?[^/]*\.conf$", re.I)
+
+
+def _media(raw):
+    """Сколько на странице картинок, у скольких есть размеры (width+height), сколько WebP-источников."""
+    imgs = _IMG_TAG.findall(raw)
+    dims = sum(1 for t in imgs if re.search(rb"\swidth\s*=", t, re.I) and re.search(rb"\sheight\s*=", t, re.I))
+    webp = len(re.findall(rb"<source\b[^>]*\btype\s*=\s*[\"']image/webp", raw, re.I))
+    return len(imgs), dims, webp
+
+
+def _norm_href(h):
+    h = html.unescape(h).strip()
+    if not h or h.startswith("#") or h.lower().startswith(("javascript:", "data:")):
+        return ""
+    h = h.split("#", 1)[0]
+    h = re.sub(r"(^|/)index\.html?$", r"\1", h)
+    if len(h) > 1:
+        h = h.rstrip("/") or "/"
+    return h
+
+
+def _links(raw):
+    """Все адреса ссылок <a href> страницы (внутренние, внешние, tel:, WhatsApp…), без якорей."""
+    out = set()
+    for h in _A_HREF.findall(raw):
+        h = _norm_href(h.decode("utf-8", "replace"))
+        if h:
+            out.add(h)
+    return out
+
+
+def _refs(raw):
+    """Адреса от корня сайта, на которые ссылается страница: картинки, ссылки, скрипты, стили (/x/y)."""
+    out = set()
+    for v in _REF.findall(raw):
+        v = html.unescape(v.decode("utf-8", "replace"))
+        for part in v.split(","):                       # srcset: «a.webp 1x, b.webp 2x»
+            u = part.strip().split(" ", 1)[0].split("#", 1)[0].split("?", 1)[0]
+            if u.startswith("/") and not u.startswith("//"):
+                out.add(u)
+    return out
+
+
+def _redirect_texts(src):
+    """-> {метка_папки: [текст файла переадресаций, …]} или {} (файлов нет). Ищем redirects*.conf у репо сайта:
+    в git — по всему дереву; в папке сборки — в ней (2 уровня) и уровнем выше (site/ → соседний redirects-nginx.conf)."""
+    base = src.inner if isinstance(src, SubSource) else src
+    out = {}
+    if isinstance(base, GitSource):
+        for p in base.all_files():
+            if _REDIR_FILE.search(p):
+                d = p.rsplit("/", 1)[0] if "/" in p else ""
+                out.setdefault(d, []).append((base.read_any(p) or b"").decode("utf-8", "replace"))
+    elif isinstance(base, DirSource):
+        root = base.root
+        for d, dirs, fs in os.walk(root):
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            depth = 0 if rel == "." else rel.count("/") + 1
+            dirs[:] = [x for x in dirs if x not in (".git", "node_modules")] if depth < 2 else []
+            for f in fs:
+                if _REDIR_FILE.search(f):
+                    with open(os.path.join(d, f), "rb") as fh:
+                        out.setdefault("" if rel == "." else rel, []).append(fh.read().decode("utf-8", "replace"))
+        if not out:
+            up = os.path.dirname(root)
+            for f in sorted(os.listdir(up)) if os.path.isdir(up) else []:
+                if _REDIR_FILE.search(f) and os.path.isfile(os.path.join(up, f)):
+                    with open(os.path.join(up, f), "rb") as fh:
+                        out.setdefault("", []).append(fh.read().decode("utf-8", "replace"))
+    return out
+
+
+def _redirect_rules(texts):
+    """{(метка_папки, «= /старый/адрес»)} — откуда ведёт каждый переход 301/302. Цель перехода может меняться — это не потеря."""
+    rules = set()
+    for d, lst in texts.items():
+        for t in lst:
+            for line in t.splitlines():
+                line = line.split("#", 1)[0]
+                for m in _REDIR.finditer(line):
+                    key = ((m.group(1) or "") + " " + m.group(2)).strip() if m.group(2) else "rewrite " + m.group(3)
+                    rules.add((d, key))
+    return rules
+
+
+def _rule_parts(key):
+    """«= /x» → ('=', '/x'); «~ ^/a» → ('~', '^/a'); «rewrite ^/a» → ('~', '^/a'); «/x» → ('', '/x')."""
+    k, _, v = key.partition(" ")
+    if k == "rewrite":
+        return "~", v
+    if k in ("=", "~", "~*", "^~"):
+        return k, v
+    return "", key
+
+
+def _rule_hits(kind, pat, url):
+    """Ловит ли правило nginx адрес url."""
+    if kind == "=":
+        return url == pat
+    if kind in ("~", "~*"):
+        try:
+            return re.search(pat, url, re.I if kind == "~*" else 0) is not None
+        except re.error:
+            return False
+    return url.startswith(pat)
+
+
+def _redirect_covered(d, key, newr):
+    """Правило «пропало», но его адрес всё ещё переводит другое правило (шаблон заменили точными строками и наоборот)."""
+    kind, pat = _rule_parts(key)
+    rules = [_rule_parts(k) for dd, k in newr if dd == d]
+    if kind in ("=", "", "^~"):
+        return any(_rule_hits(nk, np, pat) for nk, np in rules)
+    try:
+        rx = re.compile(pat, re.I if kind == "~*" else 0)
+    except re.error:
+        return False
+    return any(nk in ("=", "", "^~") and rx.search(np) for nk, np in rules)
+
+
+def assets_check(old, new, subdirs, host=""):
+    """-> (проблемы [(путь, сайт, адрес, что случилось, вид)], заметки). Только ухудшения «было → стало»:
+    картинок стало меньше; у картинок пропали размеры; пропали WebP; пропали ссылки; страница ссылается на удалённый
+    файл (картинка/страница/скрипт); пропал переход 301 из файла переадресаций."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = [p for p in npaths if p in ofiles and tok(old, ofiles, p) != tok(new, nfiles, p)]
+    old.prefetch(changed)
+    new.prefetch(changed)
+    probs, notes = [], []
+    for p in changed:
+        hst, rest = npaths[p]
+        url = url_of(rest)
+        oraw, nraw = old.read(p), new.read(p)
+        (oi, od, ow), (ni, nd, nw) = _media(oraw), _media(nraw)
+        if ni < oi:
+            probs.append((p, hst, url, f"картинок стало меньше: {oi} → {ni}", "img"))
+        if nd < od:
+            probs.append((p, hst, url, f"у картинок пропали размеры (width/height): {od} → {nd}", "dims"))
+        if nw < ow:
+            probs.append((p, hst, url, f"пропали лёгкие WebP-версии картинок: {ow} → {nw}", "webp"))
+        lost = sorted(_links(oraw) - _links(nraw))
+        if lost:
+            show = ", ".join(lost[:5]) + (f" … и ещё {len(lost) - 5}" if len(lost) > 5 else "")
+            probs.append((p, hst, url, f"пропали ссылки ({len(lost)}): {show}", "links"))
+
+    # страница ссылается на файл, которого больше нет (удалили картинку/страницу/скрипт, а ссылка осталась)
+    oall, nall = old.all_files(), new.all_files()
+    removed = set()
+    for p in oall - nall:
+        v = split_root(p, subdirs)
+        if not v:
+            continue
+        hst, rest = (v[0] or host, v[1])
+        removed.add((hst, rest))
+        if re.search(r"(^|/)index\.html?$", rest):
+            u = url_of(rest)
+            removed.add((hst, u))
+            removed.add((hst, u.rstrip("/") or "/"))
+    if removed:
+        new.prefetch(list(npaths))
+        for p, (hst, rest) in npaths.items():
+            dead = sorted(u for u in _refs(new.read(p)) if (hst, u) in removed or (hst, u.rstrip("/") + "/") in removed)
+            if dead:
+                show = ", ".join(dead[:5]) + (f" … и ещё {len(dead) - 5}" if len(dead) > 5 else "")
+                probs.append((p, hst, url_of(rest), f"ссылается на удалённый файл ({len(dead)}): {show}", "dead"))
+
+    # переходы 301: каждый «откуда» из файла переадресаций должен остаться
+    ot, nt = _redirect_texts(old), _redirect_texts(new)
+    if ot:
+        if not nt:
+            nb = new.inner if isinstance(new, SubSource) else new
+            if isinstance(nb, GitSource):
+                for d in sorted(ot):
+                    probs.append(((d + "/" if d else "") + "redirects*.conf", host, "/", "пропал файл переадресаций 301", "redir"))
+            else:
+                notes.append("переходы 301 не проверены: рядом с новой сборкой нет файла переадресаций (redirects*.conf) — "
+                             "сравните с клоном сайта, где он лежит")
+        else:
+            newr = _redirect_rules(nt)
+            lost = sorted(x for x in _redirect_rules(ot) - newr if not _redirect_covered(x[0], x[1], newr))
+            for d, key in lost:
+                src_url = key.split(" ", 1)[-1]
+                probs.append(((d + "/" if d else "") + "redirects*.conf", host, src_url,
+                              f"пропал переход 301 «{key}» — старый адрес начнёт отдавать 404", "redir"))
+    return probs, notes
+
+
+_KIND = {"img": "картинок стало меньше", "dims": "пропали размеры картинок", "webp": "пропали WebP",
+         "links": "пропали ссылки", "dead": "ссылки на удалённые файлы", "redir": "пропали переходы 301"}
+
+
+def render_assets(probs, allowed, notes, md=False):
+    L = [""]
+    for p, hst, url, why, kind, ok in allowed:
+        L.append(f"✔ картинки/ссылки/переходы, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    for n in notes:
+        L.append("⚠ " + n)
+    if not probs:
+        L.append("КАРТИНКИ, ССЫЛКИ И ПЕРЕХОДЫ НЕ ПОТЕРЯНЫ ✅" if not md else "Картинки, ссылки и переходы не потеряны.")
+        return "\n".join(L)
+    count = {}
+    for x in probs:
+        count[x[4]] = count.get(x[4], 0) + 1
+    L.append(f"ПОТЕРЯ КАРТИНОК / ССЫЛОК / ПЕРЕХОДОВ ❌ — {len(probs)}: "
+             + "; ".join(f"{_KIND[k]} — {n}" for k, n in sorted(count.items(), key=lambda kv: -kv[1]))
+             + ". Не публиковать: вернуть (сборка в копию боевого сайта, где лежат картинки) или показать Олегу.")
+    for p, hst, url, why, kind in probs[:120]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    if len(probs) > 120:
+        L.append(f"  … и ещё {len(probs) - 120}")
+    return "\n".join(L)
+
+
 def addr(r):
     return (r["host"] + r["url"]) if r["host"] else r["url"]
 
@@ -694,19 +951,27 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (idx_ok.append((p, hst, url, why, ok)) if ok else idx.append((p, hst, url, why)))
-    text = render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
+    ast, ast_ok = [], []
+    ast_all, ast_notes = assets_check(old, new, subdirs, args.host)
+    for p, hst, url, why, kind in ast_all:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (ast_ok.append((p, hst, url, why, kind, ok)) if ok else ast.append((p, hst, url, why, kind)))
+    text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
+            + render_assets(ast, ast_ok, ast_notes))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
-            md = render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
+            md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
+                  + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx) else 0
+    return 1 if (bad or idx or ast) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
@@ -722,7 +987,7 @@ def guard(repo, new_dir, subdir, host="", ref=None):
         argv += ["--host", host]
     rc = main(argv)
     if rc:
-        sys.exit(f"СТОП: гейт потерь текста / индексации (код {rc}) — публикацию не продолжаю, ничего не коммитить. "
+        sys.exit(f"СТОП: гейт потерь текста / индексации / картинок, ссылок, переходов (код {rc}) — публикацию не продолжаю, ничего не коммитить. "
                  "Список выше: вернуть смысл или показать Олегу («Главную»). Код 2 — сбой самой проверки.")
     return 0
 
