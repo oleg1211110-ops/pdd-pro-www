@@ -35,8 +35,8 @@
 Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
 
 Индексация (1.4, Олег 06.12.2026: «перед публикацией всех моментов обязательно проверять чтобы было индексирование
-разрешено»): тем же запуском — страница была открыта для поиска и стала noindex; со страницы пропали счётчики Google/Яндекса;
-robots.txt стал закрывать сайт (Disallow: /); пропал sitemap.xml → код 1. Сравнивается только «было → стало»: новые
+разрешено»): тем же запуском — страница была открыта для поиска и стала noindex; со страницы пропал счётчик Google или Яндекса
+(с 1.6 — каждый по отдельности); robots.txt стал закрывать сайт (Disallow: /); пропал sitemap.xml → код 1. Сравнивается только «было → стало»: новые
 страницы с noindex и давно закрытые по задумке (корень pdd-pro.kz — выбор языка) не мешают.
 
 Картинки, ссылки, переходы (1.5, Олег 07.12.2026: «нужно организовать так чтобы ничего не терялось картинки тексты
@@ -44,6 +44,12 @@ robots.txt стал закрывать сайт (Disallow: /); пропал site
 (width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
 (redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
 
+Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
+дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
+проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
+пропажа Метрики при живом GA4 проходила молча). Пропажу счётчика прощает только запись в docs/text-loss-ok.txt, где слово
+Олега — про счётчик (счётчик / Метрика / Analytics / GA4 / GTM): записи про noindex, текст и т. п. её больше не прикрывают.
+Остальные проверки и пороги — как в 1.5.2.
 Версия 1.5.2 (08.12.2026, Олег: «да»): только скорость — пороги и проверки те же, что в 1.5. Пакетная докачка страниц в частичном
 клоне (Action) молча не работала (git fetch без fetch.negotiationAlgorithm=noop падал), и git тянул страницы по одной: на help
 (~9 700 страниц) проверка ссылок на удалённые файлы читает все страницы и не укладывалась в 15 минут. Теперь докачка одним запросом
@@ -60,7 +66,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.5.2"
+VERSION = "1.6"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -519,9 +525,15 @@ def _closed(raw):
     return False
 
 
+COUNTERS = (("Google Analytics (GA4/GTM)", "googletagmanager.com"), ("Яндекс.Метрика", "mc.yandex.ru"))
+COUNTER_WHY = "пропал счётчик"
+COUNTER_OK = re.compile(r"(?i)сч[её]тчик|метрик|analytics|\bga4\b|\bgtm\b")   # исключение на пропажу счётчика — только с этими словами
+
+
 def _counters(raw):
+    """Какие счётчики есть на странице (1.6: каждый по отдельности — раньше хватало любого одного из двух)."""
     s = raw.decode("utf-8", "replace")
-    return "googletagmanager.com" in s or "mc.yandex.ru" in s
+    return {name for name, mark in COUNTERS if mark in s}
 
 
 def _robots_closed(raw):
@@ -558,8 +570,10 @@ def index_check(old, new, subdirs, host=""):
         oraw, nraw = old.read(p), new.read(p)
         if not _closed(oraw) and _closed(nraw):
             probs.append((p, hst, url_of(rest), "была открыта для поиска — стала noindex"))
-        if _counters(oraw) and not _counters(nraw):
-            probs.append((p, hst, url_of(rest), "пропали счётчики Google/Яндекса (собрано не в боевом режиме?)"))
+        lost = _counters(oraw) - _counters(nraw)
+        if lost:
+            probs.append((p, hst, url_of(rest), "пропал счётчик: " + " и ".join(n for n, _m in COUNTERS if n in lost)
+                           + " (собрано не в боевом режиме?)"))
     roots = sorted({(p[:-len(p.rsplit("/", 1)[-1])], hst) for p, (hst, rest) in npaths.items() if url_of(rest) == "/"})
     for pre, hst in roots:
         ro, rn = old.read_any(pre + "robots.txt"), new.read_any(pre + "robots.txt")
@@ -964,7 +978,10 @@ def main(argv=None):
     idx, idx_ok = [], []
     for p, hst, url, why in index_check(old, new, subdirs, args.host):
         keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        # 1.6: пропажу счётчика прощает только запись, где слово Олега — про счётчик (иначе, например, «да» на noindex страницы
+        # навсегда прикрывало бы и пропажу Метрики/GA4 на ней)
+        cnt = why.startswith(COUNTER_WHY)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys and (not cnt or COUNTER_OK.search(e[3]))), None)
         (idx_ok.append((p, hst, url, why, ok)) if ok else idx.append((p, hst, url, why)))
     ast, ast_ok = [], []
     ast_all, ast_notes = assets_check(old, new, subdirs, args.host)
