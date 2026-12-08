@@ -1,19 +1,21 @@
 # Страховка «ничего не потерялось» (Олег 03.12.2026: «нужно сделать так, чтобы были проверки, чтобы тексты не терялись»).
-# После каждого пуша в main, где меняются страницы сайта (site/**/*.html), сравнивает видимый текст страниц ДО пуша и ПОСЛЕ
+# После КАЖДОГО пуша в main сравнивает сайт (site/) ДО пуша и ПОСЛЕ
 # (всё, что пришло этим пушем; если база недоступна — предыдущий коммит).
+# 08.12.2026 (Олег: «да»), как в avtoelektrik-app: фильтра paths больше нет — 07.12 в avtoelektrik-app GitHub не запустил
+# гейт на пуш со страницами (010553347), а удаление картинок/скриптов без правки страниц тоже надо проверять (ссылки на
+# удалённые файлы). Пуш без изменений сайта проходит за секунды. Очереди тоже нет (своя группа на коммит): общая группа
+# держала одну ожидающую проверку — лишняя отменялась. Таймаут 30 минут — запас (гейт 1.5.2 качает страницы одним запросом).
 # Страница потеряла ≥ 25 слов И ≥ 3 %, либо исчезла → задача КРАСНАЯ и в репозитории открывается (или дополняется)
 # issue «Потери текста» со списком ушедших строк — Олегу приходит письмо.
 # Сам инструмент — .github/text_loss_gate.py (копия tools/text_loss_gate.py из avtoelektrik-src, только stdlib, секретов нет).
 # Исключения — docs/text-loss-ok.txt: строка «страница | дата | слово Олега: …», пишется ТОЛЬКО по «да» Олега.
-# Прогон короткий: Python без установок, страницы докачиваются только изменённые (--filter=blob:none).
+# Прогон короткий: Python без установок, страницы докачиваются одним запросом и только нужные (--filter=blob:none).
 # Проверка вручную: Actions → «Потери текста» → Run workflow (base — коммит, с которым сравнить; issue=false — без issue).
 name: Потери текста
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'site/**/*.html'
   workflow_dispatch:
     inputs:
       base:
@@ -34,13 +36,13 @@ permissions:
   issues: write
 
 concurrency:
-  group: text-loss
+  group: text-loss-${{ github.sha }}-${{ inputs.base || 'push' }}
   cancel-in-progress: false
 
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -81,7 +83,7 @@ jobs:
         if: steps.base.outputs.skip != 'true'
         run: |
           set +e
-          python3 .github/text_loss_gate.py --repo . --base "${{ steps.base.outputs.sha }}" --head HEAD --subdir site --md "$RUNNER_TEMP/loss.md" | tee "$RUNNER_TEMP/loss.txt"
+          python3 -u .github/text_loss_gate.py --repo . --base "${{ steps.base.outputs.sha }}" --head HEAD --subdir site --md "$RUNNER_TEMP/loss.md" | tee "$RUNNER_TEMP/loss.txt"
           rc="${PIPESTATUS[0]}"
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           if [ "$rc" != "0" ]; then { echo "## Потери текста"; echo; cat "$RUNNER_TEMP/loss.md"; } >> "$GITHUB_STEP_SUMMARY"; fi
