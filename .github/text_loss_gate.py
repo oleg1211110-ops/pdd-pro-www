@@ -44,6 +44,10 @@ robots.txt стал закрывать сайт (Disallow: /); пропал site
 (width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
 (redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
 
+Версия 1.5.2 (08.12.2026, Олег: «да»): только скорость — пороги и проверки те же, что в 1.5. Пакетная докачка страниц в частичном
+клоне (Action) молча не работала (git fetch без fetch.negotiationAlgorithm=noop падал), и git тянул страницы по одной: на help
+(~9 700 страниц) проверка ссылок на удалённые файлы читает все страницы и не укладывалась в 15 минут. Теперь докачка одним запросом
+(как это делает сам git), уже докачанное не запрашивается повторно, сбой докачки виден в логе.
 Версия 1.5 (07.12.2026); 1.4 (06.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
@@ -56,7 +60,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.5"
+VERSION = "1.5.2"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -293,16 +297,27 @@ class GitSource(Source):
         return ""
 
     def prefetch(self, paths):
-        """В частичном клоне (--filter=blob:none) одним запросом докачать нужные страницы, а не по одной."""
-        remote = self._promisor_remote()
-        if not remote:
+        """В частичном клоне (--filter=blob:none) одним запросом докачать нужные страницы, а не по одной.
+        1.5.2: fetch.negotiationAlgorithm=noop — так докачивает сам git; без него запрос по хешам страниц падал
+        («did not send all necessary objects»), и страницы потом тянулись по одной (help: 9 700 запросов, > 15 минут)."""
+        if getattr(self, "_remote", None) is None:
+            self._remote = self._promisor_remote()
+            self._fetched = set()
+        if not self._remote:
             return
-        shas = [self._tok[p] for p in paths if p in self._tok]
+        shas = sorted({self._tok[p] for p in paths if p in self._tok} - self._fetched)
         if not shas:
             return
         for i in range(0, len(shas), 5000):
-            _git(self.repo, "fetch", remote, "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no",
-                 "--filter=blob:none", "--stdin", inp=("\n".join(shas[i:i + 5000]) + "\n").encode())
+            part = shas[i:i + 5000]
+            r = _git(self.repo, "-c", "fetch.negotiationAlgorithm=noop", "fetch", self._remote, "--no-tags",
+                     "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin",
+                     inp=("\n".join(part) + "\n").encode())
+            if r.returncode:     # не страшно для результата (дочитает по одной), но медленно — пусть будет видно в логе
+                print(f"⚠ докачка {len(part)} страниц одним запросом не удалась ({self.label}): "
+                      + r.stderr.decode("utf-8", "replace").strip()[-300:], file=sys.stderr)
+            else:
+                self._fetched.update(part)
 
     def read(self, path):
         if self._proc is None:
