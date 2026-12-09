@@ -44,6 +44,12 @@
 (width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
 (redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
 
+Значок во вкладке (1.7, 09.12.2026, Олег: «на все сайты нужно поставить фавикон… на будущее записать — фавиконки обязательно»;
+«Ну да делай по смыслу значки»): у каждого сайта, где в этой выкладке менялись страницы, — красный, если в корне сборки нет
+favicon.ico (или это не ICO); если SVG-значок (favicon.svg, assets/favicon.svg, svg из <link rel=icon> главной) содержит <image>
+со ссылкой не на data: (браузер внешнюю картинку в значке не рисует — вкладка пустая, так было у 6 сайтов из 9); если у
+изменённой или новой страницы нет <link rel="icon">. Это не «было → стало», а обязательный минимум каждой выкладки сайта.
+Файлы подтверждения прав (google…html, yandex_…html) не страницы — не проверяются. Исключения — тот же файл, по слову Олега.
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -66,7 +72,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.6"
+VERSION = "1.7"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -601,6 +607,75 @@ def render_index(idx, allowed, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- значок во вкладке (1.7, Олег 09.12.2026)
+_ICON_LINK = re.compile(rb"<link\b[^>]*\brel\s*=\s*[\"']?(?:shortcut\s+)?icon\b[^>]*>", re.I)
+_SVG_IMAGE = re.compile(rb"<image\b[^>]*>", re.I)
+
+
+def _svg_ext_image(svg):
+    """True, если в SVG-значке есть <image> со ссылкой не на data: — браузер такую картинку в значке не грузит (пусто)."""
+    for m in _SVG_IMAGE.finditer(svg or b""):
+        h = re.search(rb"(?:xlink:)?href\s*=\s*[\"']\s*([^\"']*)", m.group(0), re.I)
+        if not h or not h.group(1).strip().lower().startswith(b"data:"):
+            return True
+    return False
+
+
+def icon_check(old, new, subdirs, host=""):
+    """-> [(путь, сайт, адрес, что не так)]. Только сайты (корни), где в этой выкладке менялись или появились страницы;
+    страницы — только изменённые и новые. Обязательный минимум, а не «было → стало»."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    new.prefetch(touched)
+    probs, roots = [], {}
+    for p in touched:
+        hst, rest = npaths[p]
+        pre = p[:len(p) - len(rest) + 1]          # «mir-auto.kz/site/» для «/news/x/index.html»; «» для всего дерева
+        roots.setdefault(pre, hst)
+        if not _ICON_LINK.search(new.read(p)):
+            probs.append((p, hst, url_of(rest), 'у страницы нет значка <link rel="icon">'))
+    for pre, hst in sorted(roots.items()):
+        if pre + "index.html" not in nfiles:     # не корень сайта (подпапка без главной) — значки ищем только у сайтов
+            continue
+        ico = new.read_any(pre + "favicon.ico")
+        if ico is None:
+            probs.append((pre + "favicon.ico", hst, "/favicon.ico", "нет /favicon.ico — Яндекс, закладки и старые браузеры берут значок оттуда"))
+        elif not ico.startswith(b"\x00\x00\x01\x00"):
+            probs.append((pre + "favicon.ico", hst, "/favicon.ico", "favicon.ico — не значок (не формат ICO)"))
+        cand = {pre + "favicon.svg", pre + "assets/favicon.svg"}
+        for m in _ICON_LINK.finditer(new.read(pre + "index.html")):
+            h = re.search(rb"\bhref\s*=\s*[\"']([^\"']+)[\"']", m.group(0), re.I)
+            u = h.group(1).decode("utf-8", "replace").split("?")[0].split("#")[0] if h else ""
+            if u.lower().endswith(".svg") and not re.match(r"(?i)^(?:https?:)?//", u):
+                cand.add(pre + u.lstrip("/"))
+        for c in sorted(cand):
+            if _svg_ext_image(new.read_any(c)):
+                probs.append((c, hst, "/" + c[len(pre):], "SVG-значок ссылается на внешнюю картинку <image href> — браузер рисует его пустым"))
+    return probs
+
+
+def render_icons(probs, allowed, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ значок, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if not probs:
+        L.append("ЗНАЧОК ВО ВКЛАДКЕ НА МЕСТЕ ✅" if not md else "Значок во вкладке на месте.")
+        return "\n".join(L)
+    L.append(f"ЗНАЧОК ВО ВКЛАДКЕ ❌ — {len(probs)}. Не публиковать: сайт без рабочего значка (правило Олега 09.12 — фавиконка "
+             "обязательна). Чинить в движке (make_icons): favicon.ico в корень, SVG — вектором, ссылка в шапке каждой страницы.")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    if len(probs) > 200:
+        L.append(f"  … и ещё {len(probs) - 200}")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -989,21 +1064,27 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (ast_ok.append((p, hst, url, why, kind, ok)) if ok else ast.append((p, hst, url, why, kind)))
+    ico, ico_ok = [], []
+    for p, hst, url, why in icon_check(old, new, subdirs, args.host):
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (ico_ok.append((p, hst, url, why, ok)) if ok else ico.append((p, hst, url, why)))
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
-            + render_assets(ast, ast_ok, ast_notes))
+            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
             md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
-                  + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True))
+                  + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
+                  + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast) else 0
+    return 1 if (bad or idx or ast or ico) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
