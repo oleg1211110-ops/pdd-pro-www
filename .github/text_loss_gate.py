@@ -59,6 +59,8 @@ Title услуги по формуле (1.8, 09.12.2026, Олег: «title со�
 «Ремонт ЭБУ Bosch — EDC17, EDC16, ME7, MED17») — без телефона: после « — » список моделей/маркировок через запятую
 (не слова об услуге: «диагностика, выезд» — красный).
 Старые страницы, у которых title не менялся, не проверяются (их title приведены 09.12 по таблице). Исключения — тот же файл.
+Марки и ЭБУ по производителям (title вида « — модели») — ещё и без города (Алматы/Астана) в title, H1 и description, если
+страница новая или они поменялись (Олег 09.12: «Услуги основные оставляем Алматы А когда идут бренды там Алматы убираем»).
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -699,6 +701,26 @@ _TITLE_BAD = [(re.compile(r"24\s*/\s*7"), "«24/7»"), (re.compile(r"(?i)с\s+о
 _SERVICE_WORD = re.compile(r"(?i)(?:диагност|выезд|ремонт|цен[аы]|недорог|круглосуточ|гарант|сервис|услуг|срочн|быстр|качеств|24\s*/)")
 
 
+_H1 = re.compile(rb"<h1\b[^>]*>(.*?)</h1>", re.I | re.S)
+_DESC = re.compile(rb"<meta\s+name\s*=\s*[\"']description[\"']\s+content\s*=\s*[\"']([^\"']*)", re.I)
+_CITY = re.compile(r"(?<![А-Яа-яЁё])(?:Алмат[ыаеу]|Алма-Ат|Астан[аеуы]|Нур-Султан)")
+
+
+def _h1_desc(raw):
+    h = _H1.search(raw or b"")
+    d = _DESC.search(raw or b"")
+    h1 = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h.group(1).decode("utf-8", "replace")))).strip() if h else ""
+    return h1, (html.unescape(d.group(1).decode("utf-8", "replace")).strip() if d else "")
+
+
+def _brand_form(title):
+    """Title марки / производителя ЭБУ: без телефона, после « — » модели или маркировки через запятую."""
+    if not title or _PHONE.search(title):
+        return False
+    m = re.search(r"\s[—–]\s(.+)$", title)
+    return bool(m and m.group(1).count(",") >= 1)
+
+
 def _title_of(raw):
     m = _TITLE.search(raw or b"")
     return html.unescape(re.sub(r"\s+", " ", m.group(1).decode("utf-8", "replace"))).strip() if m else None
@@ -747,11 +769,20 @@ def title_check(old, new, subdirs, host=""):
         if not _LD_SERVICE.search(raw) or _OG_ARTICLE.search(raw):
             continue
         t = _title_of(raw)
-        if p in ofiles and _title_of(old.read(p)) == t:
-            continue
-        why = title_problem(t)
-        if why:
-            probs.append((p, hst, url, f"{why}: «{t}»"))
+        oraw = old.read(p) if p in ofiles else None
+        if oraw is None or _title_of(oraw) != t:
+            why = title_problem(t)
+            if why:
+                probs.append((p, hst, url, f"{why}: «{t}»"))
+        # марки и ЭБУ по производителям — без города в title, H1 и description (Олег 09.12: «когда идут бренды там Алматы
+        # убираем а то они с основными услугами будут конфликтовать»); проверяем, если страница новая или это поменялось
+        if _brand_form(t):
+            h1, desc = _h1_desc(raw)
+            if oraw is None or (_title_of(oraw), _h1_desc(oraw)) != (t, (h1, desc)):
+                for what, s in (("title", t), ("H1", h1), ("description", desc)):
+                    if _CITY.search(s or ""):
+                        probs.append((p, hst, url, f"у марки / производителя ЭБУ город в {what} — город ставят только основные "
+                                                   f"услуги, иначе марка перебивает их в поиске: «{s}»"))
     return probs
 
 
