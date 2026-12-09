@@ -50,6 +50,10 @@ favicon.ico (или это не ICO); если SVG-значок (favicon.svg, as
 со ссылкой не на data: (браузер внешнюю картинку в значке не рисует — вкладка пустая, так было у 6 сайтов из 9); если у
 изменённой или новой страницы нет <link rel="icon">. Это не «было → стало», а обязательный минимум каждой выкладки сайта.
 Файлы подтверждения прав (google…html, yandex_…html) не страницы — не проверяются. Исключения — тот же файл, по слову Олега.
+Меню на телефоне (1.11, 09.12.2026, Олег: «Вкладка в меню… идёт очень длинная после текста ещё идёт продолжение пустое…
+Так не должно быть исправляй и также посмотри на остальных сайтах»): у сайтов, где в выкладке менялись страницы, главная и до
+2 изменённых страниц с бургером открываются в headless Chrome на 390/375/360 px, бургер (#nav-t) включается — под последним
+пунктом меню больше 24 px пустоты → код 1. Нет Chrome — ⚠ «не проверено» (в Action Chrome есть; путь — переменная CHROME).
 Шаблонный текст и склеенные карточки (1.10, 09.12.2026, Олег: «Подменный и шаблонный текст — ловить; замену текста —
 только по согласованию с Олегом»): на новой или изменённой странице (без noindex) — заготовки конструктора («чтобы клиенты
 могли увидеть», «Мы с радостью предлагаем», «Подробнее Заказать», «акции для новых клиентов», Lorem ipsum…) или блок, где
@@ -95,7 +99,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.10.1"
+VERSION = "1.11"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -1027,6 +1031,247 @@ def render_tpl(probs, longtime, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- меню на телефоне (1.11, Олег 09.12.2026)
+# «Вкладка в меню на коробке идёт очень длинная после текста ещё идёт продолжение пустое по идее Так не должно быть
+# исправляй и также посмотри на остальных сайтах чтобы такого момента у нас уже не было». Открываем бургер (#nav-t) в
+# headless Chrome на 390/375/360 px: под последним пунктом больше MENU_GAP_MAX px пустоты — красный. Страницы раздаются
+# из самого источника «стало» (папка или git). Нет Chrome — ⚠ «не проверено» (выкладку не держит; в Action Chrome есть).
+MENU_GAP_MAX = 24
+MENU_WIDTHS = (390, 375, 360)
+MENU_PAGES_PER_SITE = 3
+MENU_JS = r"""(function(){
+  var c=document.getElementById('nav-t'),m=document.querySelector('header nav.menu');
+  if(!c||!m)return {none:true};
+  var was=c.checked,res={none:false};c.checked=true;
+  var cs=getComputedStyle(m);
+  if(cs.display==='none'||cs.position!=='fixed'){res.skip=true;}
+  else{var r=m.getBoundingClientRect(),last=-1,k=m.children;
+    for(var i=0;i<k.length;i++){var b=k[i].getBoundingClientRect();if(b.width&&b.height&&b.bottom>last)last=b.bottom;}
+    res.gap=last<0?Math.round(r.height):Math.round(r.bottom-last);res.h=Math.round(r.height);}
+  c.checked=was;return res;})()"""
+
+
+def _chrome_path():
+    import shutil
+    for c in (os.environ.get("CHROME") or "", r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+              r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"):
+        if c and os.path.isfile(c):
+            return c
+    for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+        p = shutil.which(n)
+        if p:
+            return p
+    return ""
+
+
+class _CDP:
+    """Минимальный WebSocket-клиент DevTools (только stdlib)."""
+
+    def __init__(self, url):
+        import base64, socket
+        hostport, path = url.split("://", 1)[1].split("/", 1)
+        host, port = hostport.split(":")
+        self.s = socket.create_connection((host, int(port)), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(("GET /%s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (path, hostport, key)).encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            buf += self.s.recv(4096)
+        self.buf, self.n = buf.split(b"\r\n\r\n", 1)[1], 0
+
+    def _read(self, k):
+        while len(self.buf) < k:
+            d = self.s.recv(1 << 20)
+            if not d:
+                raise IOError("devtools: соединение закрыто")
+            self.buf += d
+        r, self.buf = self.buf[:k], self.buf[k:]
+        return r
+
+    def call(self, method, params=None):
+        import json, struct
+        self.n += 1
+        p = json.dumps({"id": self.n, "method": method, "params": params or {}}).encode()
+        m = os.urandom(4)
+        h = bytes([0x81]) + (bytes([0x80 | len(p)]) if len(p) < 126 else
+                             bytes([0x80 | 126]) + struct.pack(">H", len(p)) if len(p) < 65536 else
+                             bytes([0x80 | 127]) + struct.pack(">Q", len(p)))
+        self.s.sendall(h + m + bytes(b ^ m[i % 4] for i, b in enumerate(p)))
+        while True:
+            data = b""
+            while True:
+                b1, b2 = self._read(2)
+                ln = b2 & 0x7F
+                if ln == 126:
+                    ln = struct.unpack(">H", self._read(2))[0]
+                elif ln == 127:
+                    ln = struct.unpack(">Q", self._read(8))[0]
+                data += self._read(ln)
+                if b1 & 0x80:
+                    break
+            msg = json.loads(data.decode("utf-8", "replace"))
+            if msg.get("id") == self.n:
+                if "error" in msg:
+                    raise IOError("devtools %s: %s" % (method, msg["error"]))
+                return msg.get("result", {})
+
+
+def _menu_server(src, prefix):
+    """Раздать файлы сайта из источника (папка/git) как боевой nginx: $uri, $uri.html, $uri/index.html."""
+    import http.server, mimetypes, threading, urllib.parse
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            path = urllib.parse.unquote(self.path.split("?", 1)[0].split("#", 1)[0]).lstrip("/")
+            if not path or path.endswith("/"):
+                cands = [path + "index.html"]
+            elif os.path.splitext(path)[1]:
+                cands = [path]
+            else:
+                cands = [path + ".html", path + "/index.html"]
+            for c in cands:
+                data = src.read_any(prefix + c)
+                if data is not None:
+                    self.send_response(200)
+                    self.send_header("Content-Type", mimetypes.guess_type(c)[0] or "application/octet-stream")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    class S(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+        request_queue_size = 64
+
+    srv = S(("127.0.0.1", 0), H)
+    srv.handle_error = lambda *a: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return "http://127.0.0.1:%d/" % srv.server_address[1], srv
+
+
+def menu_check(old, new, subdirs, host=""):
+    """-> (проблемы [(путь, сайт, адрес, что)], заметка, сколько страниц проверено). Сайты, где в выкладке менялись страницы:
+    главная + до 2 изменённых страниц с бургером."""
+    import json, shutil, tempfile, time, urllib.request
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v and p.endswith((".html", ".htm"))}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    sites = {}
+    for p in sorted(touched):
+        hst, rest = npaths[p]
+        pre = p[:len(p) - len(rest.lstrip("/"))]
+        sites.setdefault(pre, {"host": hst, "pages": []})["pages"].append(p)
+    plan = []
+    for pre, s in sites.items():
+        picks = [pre + "index.html"] if (pre + "index.html") in npaths else []
+        picks += [p for p in s["pages"] if p not in picks and "/app/" not in p and not p.endswith("404.html")]
+        n = 0
+        for p in picks:
+            raw = new.read(p) or b""
+            if b'id="nav-t"' not in raw:
+                continue
+            plan.append((pre, s["host"], p, npaths[p][1]))
+            n += 1
+            if n >= MENU_PAGES_PER_SITE:
+                break
+    if not plan:
+        return [], "", 0
+    chrome = _chrome_path()
+    if not chrome:
+        return [], "меню на телефоне НЕ проверено — нет Chrome (задайте CHROME=…); проверит Action «Потери текста»", 0
+    prof = tempfile.mkdtemp(prefix="tlg-menu-")
+    args = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+            "--blink-settings=imagesEnabled=false", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            "--remote-debugging-port=0", "--user-data-dir=" + prof, "about:blank"]
+    if sys.platform.startswith("linux"):
+        args.insert(1, "--no-sandbox")          # раннер Actions (Ubuntu 24.04): песочница Chrome без userns не стартует
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    servers, probs = {}, []
+    try:
+        port, tl = 0, None
+        for _ in range(300):
+            try:
+                if not port:
+                    port = int(open(os.path.join(prof, "DevToolsActivePort"), encoding="utf-8").read().split()[0])
+                tl = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=5))
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        if not tl:
+            return [], "меню на телефоне НЕ проверено — Chrome не запустился (%s)" % chrome, 0
+        ws = _CDP(next(t for t in tl if t.get("type") == "page")["webSocketDebuggerUrl"])
+        ws.call("Page.enable")
+        ws.call("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        for pre, hst, p, rest in plan:
+            if pre not in servers:
+                servers[pre] = _menu_server(new, pre)
+            base = servers[pre][0]
+            url = _page_url(rest)
+            ws.call("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True})
+            ws.call("Runtime.evaluate", {"expression": "window.__tlg=1"})
+            ws.call("Page.navigate", {"url": base + url.lstrip("/")})
+            t0 = time.time()
+            while time.time() - t0 < 20:
+                v = ws.call("Runtime.evaluate", {"expression": "!window.__tlg&&document.readyState",
+                                                 "returnByValue": True})["result"].get("value")
+                if v == "complete":
+                    break
+                time.sleep(0.1)
+            gaps = []
+            for w in MENU_WIDTHS:
+                ws.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": 844, "deviceScaleFactor": 2, "mobile": True})
+                r = ws.call("Runtime.evaluate", {"expression": MENU_JS, "returnByValue": True})["result"].get("value") or {}
+                if (r.get("gap") or 0) > MENU_GAP_MAX:
+                    gaps.append("%d px: пусто %d px" % (w, r["gap"]))
+            if gaps:
+                probs.append((p, hst, url, "под последним пунктом открытого меню пусто (" + "; ".join(gaps) + ")"))
+    except Exception as e:
+        return [], "меню на телефоне НЕ проверено — сбой Chrome: %s" % e, 0
+    finally:
+        for s in servers.values():
+            s[1].shutdown()
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(prof, ignore_errors=True)
+    return probs, "", len(plan)
+
+
+def render_menu(probs, allowed, note, checked, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(("- " if md else "") + f"✔ меню, разрешено словом Олега: {(hst + url) if hst else url} — {ok}")
+    if note:
+        L.append("⚠ " + note)
+    if not probs:
+        if checked:
+            L.append(f"МЕНЮ НА ТЕЛЕФОНЕ БЕЗ ПУСТОТЫ ✅ (страниц {checked}, 360/375/390 px)" if not md
+                     else f"Меню на телефоне без пустоты (страниц {checked}).")
+        return "\n".join(L)
+    L.append(f"МЕНЮ НА ТЕЛЕФОНЕ ❌ — {len(probs)}. Не публиковать (Олег 09.12: «после текста ещё идёт продолжение пустое… "
+             f"так не должно быть»): меню — по высоте пунктов (height:auto; max-height; overflow:auto), снизу край, ниже — "
+             f"подложка (site_new.py, @media max-width:820px). Порог — {MENU_GAP_MAX} px.")
+    for p, hst, url, why in probs[:100]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -1426,6 +1671,12 @@ def main(argv=None):
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (ttl_ok.append((p, hst, url, why, ok)) if ok else ttl.append((p, hst, url, why)))
     tpl, tpl_long = tpl_check(old, new, subdirs, args.host)     # исключения Олега на потери шаблон не прощают — только TPL_KNOWN
+    mnu, mnu_ok = [], []
+    mnu_all, mnu_note, mnu_n = menu_check(old, new, subdirs, args.host)
+    for p, hst, url, why in mnu_all:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (mnu_ok.append((p, hst, url, why, ok)) if ok else mnu.append((p, hst, url, why)))
     orp, orp_ok = [], []
     orp_red, orp_long = orphan_check(old, new, subdirs, args.host)
     for p, hst, url, why in orp_red:
@@ -1434,7 +1685,7 @@ def main(argv=None):
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
-            + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long))
+            + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -1444,14 +1695,15 @@ def main(argv=None):
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
                   + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
-                  + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True))
+                  + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True)
+                  + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
