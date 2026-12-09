@@ -50,6 +50,15 @@ favicon.ico (или это не ICO); если SVG-значок (favicon.svg, as
 со ссылкой не на data: (браузер внешнюю картинку в значке не рисует — вкладка пустая, так было у 6 сайтов из 9); если у
 изменённой или новой страницы нет <link rel="icon">. Это не «было → стало», а обязательный минимум каждой выкладки сайта.
 Файлы подтверждения прав (google…html, yandex_…html) не страницы — не проверяются. Исключения — тот же файл, по слову Олега.
+Title услуги по формуле (1.8, 09.12.2026, Олег: «title состоит только из направления имени и телефона больше ничего…
+это будет на всех услугах эталон если делится по брендам там не нужен не телефон не город»; «Да отлично Так и делаем поставь
+это эталоном»): у НОВОЙ страницы услуги и у страницы услуги, где в этой выкладке поменялся <title>, — красный, если title не
+по формуле. Страница услуги = в разметке есть "@type":"Service" и это не статья (og:type article) и не главная. Формула:
+«направление + город + телефон + имя» — телефон есть и после него идёт только имя; без «24/7», «с оператором», цен «от … тг»,
+значков ✔️💥 и разделителей | ¦. Марка или производитель ЭБУ («Автоэлектрик Toyota — Camry, RAV4, Land Cruiser, Prado»,
+«Ремонт ЭБУ Bosch — EDC17, EDC16, ME7, MED17») — без телефона: после « — » список моделей/маркировок через запятую
+(не слова об услуге: «диагностика, выезд» — красный).
+Старые страницы, у которых title не менялся, не проверяются (их title приведены 09.12 по таблице). Исключения — тот же файл.
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -72,7 +81,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.7"
+VERSION = "1.8"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -676,6 +685,92 @@ def render_icons(probs, allowed, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- title услуги по формуле (1.8, Олег 09.12.2026)
+_TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.I | re.S)
+_LD_SERVICE = re.compile(rb'"@type"\s*:\s*(?:\[[^\]]*)?"Service"', re.I)
+_OG_ARTICLE = re.compile(rb'property\s*=\s*["\']og:type["\']\s+content\s*=\s*["\']article', re.I)
+_PHONE = re.compile(r"(?:\+7|(?<![\d+])8)[\s\u00a0]*\(?\d{3}\)?[\s\u00a0\-]*\d[\d\s\u00a0\-]{5,}\d")
+_TITLE_BAD = [(re.compile(r"24\s*/\s*7"), "«24/7»"), (re.compile(r"(?i)с\s+оператором"), "«с оператором»"),
+              (re.compile(r"(?i)\bот\s+\d[\d\s\u00a0]*(?:тг|тенге|₸)"), "цена «от … тг»"),
+              (re.compile("[\u2714\u2705\u2611\U0001F4A5\U0001F525\u2B50\u2757\u203C]"), "значки ✔️💥"),
+              (re.compile(r"\s[|¦]\s"), "разделитель | или ¦")]
+
+
+_SERVICE_WORD = re.compile(r"(?i)(?:диагност|выезд|ремонт|цен[аы]|недорог|круглосуточ|гарант|сервис|услуг|срочн|быстр|качеств|24\s*/)")
+
+
+def _title_of(raw):
+    m = _TITLE.search(raw or b"")
+    return html.unescape(re.sub(r"\s+", " ", m.group(1).decode("utf-8", "replace"))).strip() if m else None
+
+
+def title_problem(title):
+    """Что не так с title страницы услуги по формуле Олега 09.12 (None — всё по формуле)."""
+    if not title:
+        return "нет <title>"
+    for rx, what in _TITLE_BAD:
+        if rx.search(title):
+            return f"в title {what} — по формуле только направление, город, телефон и имя"
+    ph = list(_PHONE.finditer(title))
+    if ph:
+        tail = title[ph[-1].end():].strip()
+        if not tail or not re.match(r"^[A-ZА-ЯЁІӘҒҚҢӨҰҮҺ][\w\-]*(?:\s+[A-ZА-ЯЁІӘҒҚҢӨҰҮҺ][\w\-]*)?$", tail):
+            return "после телефона должно идти только имя мастера («… +7(701)121-11-10 Олег»)"
+        return None
+    m = re.search(r"\s[—–]\s(.+)$", title)
+    if m and m.group(1).count(",") >= 1:      # марка / производитель ЭБУ: модели или маркировки, без телефона и города
+        if any(_SERVICE_WORD.match(x.strip()) for x in m.group(1).split(",")):
+            return "после « — » у марки должны быть модели или маркировки из текста страницы, а не слова об услуге"
+        return None
+    return "нет телефона и имени мастера (формула: направление + город + телефон + имя; у марок — « — модели через запятую»)"
+
+
+def title_check(old, new, subdirs, host=""):
+    """-> [(путь, сайт, адрес, что не так)]. Только страницы услуг: новые и те, где поменялся <title>."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v and p.endswith(".html")}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    new.prefetch(touched)
+    old.prefetch([p for p in touched if p in ofiles])
+    probs = []
+    for p in touched:
+        hst, rest = npaths[p]
+        url = url_of(rest)
+        if url in ("/", ""):
+            continue
+        raw = new.read(p)
+        if not _LD_SERVICE.search(raw) or _OG_ARTICLE.search(raw):
+            continue
+        t = _title_of(raw)
+        if p in ofiles and _title_of(old.read(p)) == t:
+            continue
+        why = title_problem(t)
+        if why:
+            probs.append((p, hst, url, f"{why}: «{t}»"))
+    return probs
+
+
+def render_titles(probs, allowed, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ title, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if not probs:
+        L.append("TITLE УСЛУГ ПО ФОРМУЛЕ ✅" if not md else "Title услуг по формуле.")
+        return "\n".join(L)
+    L.append(f"TITLE УСЛУГИ НЕ ПО ФОРМУЛЕ ❌ — {len(probs)}. Не публиковать (эталон Олега 09.12): направление + город + "
+             "телефон мастера страницы + имя; марки и ЭБУ — « — модели/маркировки из текста страницы», без телефона и города.")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    if len(probs) > 200:
+        L.append(f"  … и ещё {len(probs) - 200}")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -1069,22 +1164,28 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (ico_ok.append((p, hst, url, why, ok)) if ok else ico.append((p, hst, url, why)))
+    ttl, ttl_ok = [], []
+    for p, hst, url, why in title_check(old, new, subdirs, args.host):
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (ttl_ok.append((p, hst, url, why, ok)) if ok else ttl.append((p, hst, url, why)))
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
-            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok))
+            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
             md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
-                  + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True))
+                  + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
+                  + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico) else 0
+    return 1 if (bad or idx or ast or ico or ttl) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
