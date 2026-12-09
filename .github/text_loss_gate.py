@@ -50,6 +50,12 @@ favicon.ico (или это не ICO); если SVG-значок (favicon.svg, as
 со ссылкой не на data: (браузер внешнюю картинку в значке не рисует — вкладка пустая, так было у 6 сайтов из 9); если у
 изменённой или новой страницы нет <link rel="icon">. Это не «было → стало», а обязательный минимум каждой выкладки сайта.
 Файлы подтверждения прав (google…html, yandex_…html) не страницы — не проверяются. Исключения — тот же файл, по слову Олега.
+Шаблонный текст и склеенные карточки (1.10, 09.12.2026, Олег: «Подменный и шаблонный текст — ловить; замену текста —
+только по согласованию с Олегом»): на новой или изменённой странице (без noindex) — заготовки конструктора («чтобы клиенты
+могли увидеть», «Мы с радостью предлагаем», «Подробнее Заказать», «акции для новых клиентов», Lorem ipsum…) или блок, где
+карточки «Заголовок Описание» склеились в одну строку (≥ 3 стыков «. Заголовок Описание» и > 250 знаков). Красный — только
+то, чего на прежней версии страницы не было (новая находка); давнее перечисляется (⚠) и выкладку не держит. TPL_KNOWN —
+известные находки, которые ждут решения Олега (показываются отдельной строкой).
 Сироты (1.9, 09.12.2026, Олег: «Главное чтобы были главные страницы и услуги в индексации А то мы упустили важную
 страницу по индексации… это нужно тоже ввести в правила следить за эти моментом»): страница услуги или марки ("@type":"Service",
 не статья, не главная, не /app, без noindex) должна иметь хотя бы одну ссылку <a href> с другой страницы того же сайта — иначе
@@ -89,7 +95,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.9"
+VERSION = "1.10"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -934,6 +940,95 @@ def render_orphans(probs, allowed, longtime, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- шаблонный текст и склейки (1.10, Олег 09.12.2026)
+_TPL = re.compile(r'чтобы клиенты могли увидеть|Новости компании, связанные с|Иван Петров|Мария Смирнова|Алексей Ф[её]доров|'
+                  r'Обратите внимание на новые часы работы|акции для новых клиентов|Мы стремимся оперативно реагировать|'
+                  r'Мы работаем по гибкому графику|Подробнее Заказать|Lorem ipsum|Ваш текст|Название услуги|Описание услуги|'
+                  r'Мы с радостью предлагаем|Примеры выполненных работ|Наша команда готова оперативно|Мы расширили спектр услуг|'
+                  r'Изменения в графике работы|Your Name|Your Email|Заголовок блока|Текст блока|Сюда можно добавить', re.I)
+_GLUE = re.compile(r'[.!?] ([А-ЯЁ][а-яё]+(?: [а-яёA-Za-z0-9\-]+){0,5}) ([А-ЯЁ][а-яё]{3,})')
+# Известно, ждёт решения Олега: {"сайт/адрес": {фраза, …}} — показываются, выкладку не держат.
+TPL_KNOWN = {
+    "mir-auto.kz/avtoelektrik-po-gruzovym": {"мы стремимся оперативно реагировать", "мы работаем по гибкому графику"},
+}
+TPL_KNOWN_WHY = "в FAQ два шаблонных ответа с Тильды — ждёт решения Олега 09.12"
+
+
+def _tpl_blocks(raw):
+    h = (raw or b"").decode("utf-8", "replace")
+    m = re.search(r'<main.*?</main>', h, re.S)
+    h = m.group(0) if m else h
+    h = re.sub(r'<script.*?</script>|<style.*?</style>|<noscript.*?</noscript>|<!--.*?-->|<nav.*?</nav>', ' ', h, flags=re.S)
+    h = re.sub(r'<br\s*/?>|</?(p|h\d|li|ul|ol|div|tr|td|section|summary|details|figure|figcaption|blockquote|article|header|footer)\b[^>]*>',
+               '\n', h)
+    t = html.unescape(re.sub(r'<[^>]+>', ' ', h))
+    return [re.sub(r'\s+', ' ', b).strip() for b in t.split('\n') if b.strip()]
+
+
+def _tpl_find(raw):
+    bl = _tpl_blocks(raw)
+    tpl = {m.group(0).lower() for b in bl for m in _TPL.finditer(b)}
+    glued = [b for b in bl if len(_GLUE.findall(b)) >= 3 and len(b) > 250]
+    return tpl, glued
+
+
+def tpl_check(old, new, subdirs, host=""):
+    """-> (новые находки [(путь, сайт, адрес, что)], давние/известные [(путь, сайт, адрес, что)])."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v and p.endswith((".html", ".htm"))}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    new.prefetch(touched)
+    old.prefetch([p for p in touched if p in ofiles])
+    red, longtime = [], []
+    for p in touched:
+        hst, rest = npaths[p]
+        url = _page_url(rest)
+        raw = new.read(p)
+        if _closed(raw or b""):
+            continue
+        tpl, glued = _tpl_find(raw)
+        if not tpl and not glued:
+            continue
+        otpl, oglued = _tpl_find(old.read(p)) if p in ofiles else (set(), [])
+        known = TPL_KNOWN.get(((hst or "") + url).strip("/"), set())
+        new_tpl = sorted(x for x in tpl if x not in otpl and x not in known)
+        new_glued = [g for g in glued if g not in oglued]
+        if new_tpl or new_glued:
+            why = []
+            if new_tpl:
+                why.append("заготовки конструктора: «" + "», «".join(new_tpl) + "»")
+            if new_glued:
+                why.append(f"склеенные карточки ({len(new_glued)}): «{new_glued[0][:120]}…»")
+            red.append((p, hst, url, "; ".join(why)))
+        else:
+            what = sorted(tpl)
+            note = TPL_KNOWN_WHY if known and set(what) <= known and not glued else "было и до выкладки"
+            longtime.append((p, hst, url, (("«" + "», «".join(what) + "»") if what else f"склеек {len(glued)}") + " — " + note))
+    return red, longtime
+
+
+def render_tpl(probs, longtime, md=False):
+    L = [""]
+    if longtime:
+        L.append(f"⚠ шаблонный текст, известный или давний — {len(longtime)} (выкладку не держит):")
+        for p, hst, url, why in longtime[:60]:
+            L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}")
+    if not probs:
+        L.append("НОВОГО ШАБЛОННОГО ТЕКСТА И СКЛЕЕК НЕТ ✅" if not md else "Нового шаблонного текста и склеек нет.")
+        return "\n".join(L)
+    L.append(f"ШАБЛОННЫЙ ТЕКСТ / СКЛЕЕННЫЕ КАРТОЧКИ ❌ — {len(probs)}. Не публиковать (Олег 09.12: «подменный и шаблонный "
+             "текст — ловить; замену текста — только по согласованию с Олегом»): убрать заготовку конструктора или разбить "
+             "карточки «заголовок + описание» по строкам (site_shop.unglue_cards).")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -1332,6 +1427,7 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (ttl_ok.append((p, hst, url, why, ok)) if ok else ttl.append((p, hst, url, why)))
+    tpl, tpl_long = tpl_check(old, new, subdirs, args.host)     # исключения Олега на потери шаблон не прощают — только TPL_KNOWN
     orp, orp_ok = [], []
     orp_red, orp_long = orphan_check(old, new, subdirs, args.host)
     for p, hst, url, why in orp_red:
@@ -1340,7 +1436,7 @@ def main(argv=None):
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
-            + render_orphans(orp, orp_ok, orp_long))
+            + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -1349,14 +1445,15 @@ def main(argv=None):
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
-                  + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True))
+                  + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
+                  + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
