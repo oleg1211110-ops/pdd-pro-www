@@ -50,6 +50,12 @@ favicon.ico (или это не ICO); если SVG-значок (favicon.svg, as
 со ссылкой не на data: (браузер внешнюю картинку в значке не рисует — вкладка пустая, так было у 6 сайтов из 9); если у
 изменённой или новой страницы нет <link rel="icon">. Это не «было → стало», а обязательный минимум каждой выкладки сайта.
 Файлы подтверждения прав (google…html, yandex_…html) не страницы — не проверяются. Исключения — тот же файл, по слову Олега.
+Сироты (1.9, 09.12.2026, Олег: «Главное чтобы были главные страницы и услуги в индексации А то мы упустили важную
+страницу по индексации… это нужно тоже ввести в правила следить за эти моментом»): страница услуги или марки ("@type":"Service",
+не статья, не главная, не /app, без noindex) должна иметь хотя бы одну ссылку <a href> с другой страницы того же сайта — иначе
+Google её не находит («Обнаружена, не проиндексирована»). Красный — НОВАЯ сирота: новая страница без входящих ссылок или
+страница, которая в этой выкладке потеряла последнюю входящую ссылку. Давние сироты (были сиротами и до выкладки) —
+перечисляются, выкладку не держат. Считается по всем страницам сайта, где в выкладке что-то менялось. Исключения — тот же файл.
 Title услуги по формуле (1.8, 09.12.2026, Олег: «title состоит только из направления имени и телефона больше ничего…
 это будет на всех услугах эталон если делится по брендам там не нужен не телефон не город»; «Да отлично Так и делаем поставь
 это эталоном»): у НОВОЙ страницы услуги и у страницы услуги, где в этой выкладке поменялся <title>, — красный, если title не
@@ -83,7 +89,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.8"
+VERSION = "1.9"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -807,6 +813,127 @@ def render_titles(probs, allowed, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- сироты (1.9, Олег 09.12.2026)
+_A_ANY = re.compile(rb"<a\b[^>]*?\bhref\s*=\s*[\"']([^\"']*)[\"']", re.I)
+ORPHAN_FULL_MAX = 3000      # больше страниц в корне (help ~9 700) — проверяем только новые страницы услуг
+
+
+def _page_url(rest):
+    u = url_of(rest).strip("/")
+    return "/" + u if u else "/"
+
+
+def _link_targets(raw, page_url, host):
+    from urllib.parse import urljoin, urlparse
+    out = set()
+    base = "https://x" + (page_url.rstrip("/") + "/")
+    for m in _A_ANY.finditer(raw or b""):
+        h = html.unescape(m.group(1).decode("utf-8", "replace")).strip()
+        if not h or re.match(r"(?i)^(?:#|mailto:|tel:|javascript:|data:|sms:|whatsapp:)", h):
+            continue
+        if re.match(r"(?i)^(?:https?:)?//", h):
+            hh = re.sub(r"(?i)^(?:https?:)?//(?:www\.)?", "", h)
+            if not host or not (hh.lower() == host.lower() or hh.lower().startswith(host.lower() + "/")):
+                continue
+            h = "/" + hh[len(host):].lstrip("/")
+        path = urlparse(urljoin(base, h)).path
+        path = re.sub(r"/index\.html?$", "/", path).strip("/")
+        out.add("/" + path if path else "/")
+    return out
+
+
+def _service_page(url, raw):
+    return (url != "/" and not url.startswith("/app") and _LD_SERVICE.search(raw or b"") is not None
+            and not _OG_ARTICLE.search(raw or b"") and not _closed(raw or b""))
+
+
+def orphan_check(old, new, subdirs, host=""):
+    """-> (новые сироты [(путь, сайт, адрес, что)], давние сироты [(путь, сайт, адрес)])."""
+    ofiles, nfiles = old.files(), new.files()
+
+    def pages(files):
+        out = {}
+        for p in files:
+            if not p.endswith((".html", ".htm")):
+                continue
+            v = split_root(p, subdirs)
+            if not v:
+                continue
+            hst, rest = v[0] or host, v[1]
+            pre = p[:len(p) - len(rest) + 1]
+            out[p] = (pre, hst, _page_url(rest))
+        return out
+
+    npg, opg = pages(nfiles), pages(ofiles)
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = {npg[p][0] for p in npg if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)}
+    touched |= {opg[p][0] for p in opg if p not in nfiles}
+    red, longtime = [], []
+    for pre in sorted(touched):
+        nroot = {p: v for p, v in npg.items() if v[0] == pre}
+        if pre + "index.html" not in nroot:          # не корень сайта
+            continue
+        hst = nroot[pre + "index.html"][1]
+        full = len(nroot) <= ORPHAN_FULL_MAX
+        cand = list(nroot) if full else [p for p in nroot if p not in ofiles]
+        if not cand:
+            continue
+        new.prefetch(cand)
+        cand = [p for p in cand if _service_page(nroot[p][2], new.read(p))]
+        if not cand:
+            continue
+        new.prefetch(list(nroot))
+        inb = {}
+        for p, (_, _, u) in nroot.items():
+            for x in _link_targets(new.read(p), u, hst):
+                if x != u:
+                    inb.setdefault(x, set()).add(u)
+        orph = [p for p in cand if not inb.get(nroot[p][2])]
+        if not orph:
+            continue
+        oinb = None
+        for p in orph:
+            u = nroot[p][2]
+            if p not in ofiles:
+                red.append((p, hst, u, "новая страница услуги без единой ссылки с других страниц сайта")); continue
+            if oinb is None:
+                oroot = {q: v for q, v in opg.items() if v[0] == pre}
+                old.prefetch(list(oroot))
+                oinb = {}
+                for q, (_, _, ou) in oroot.items():
+                    for x in _link_targets(old.read(q), ou, hst):
+                        if x != ou:
+                            oinb.setdefault(x, set()).add(ou)
+            if oinb.get(u):
+                red.append((p, hst, u, "в этой выкладке пропали все ссылки на страницу (были с: "
+                            + ", ".join(sorted(oinb[u])[:3]) + ")"))
+            else:
+                longtime.append((p, hst, u))
+    return red, longtime
+
+
+def render_orphans(probs, allowed, longtime, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ сирота, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if longtime:
+        L.append(f"⚠ давние сироты — {len(longtime)} (выкладку не держат, но Google их не находит: поставьте ссылку с /servis, "
+                 "хаба или «Связанных услуг»):")
+        for p, hst, url in longtime[:100]:
+            L.append(("- " if md else "  ") + f"{(hst + url) if hst else url}  [{p}]")
+    if not probs:
+        L.append("НОВЫХ СТРАНИЦ-СИРОТ НЕТ ✅" if not md else "Новых страниц-сирот нет.")
+        return "\n".join(L)
+    L.append(f"СТРАНИЦА-СИРОТА ❌ — {len(probs)}. Не публиковать (Олег 09.12: «главные страницы и услуги в индексации»): "
+             "на страницу услуги не ведёт ни одна ссылка — Google её не найдёт. Поставить ссылку с /servis, хаба или «Связанных услуг».")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -1205,8 +1332,15 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (ttl_ok.append((p, hst, url, why, ok)) if ok else ttl.append((p, hst, url, why)))
+    orp, orp_ok = [], []
+    orp_red, orp_long = orphan_check(old, new, subdirs, args.host)
+    for p, hst, url, why in orp_red:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
-            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok))
+            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
+            + render_orphans(orp, orp_ok, orp_long))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -1214,14 +1348,15 @@ def main(argv=None):
             md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
-                  + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True))
+                  + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
+                  + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
