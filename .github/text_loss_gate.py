@@ -95,7 +95,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.10"
+VERSION = "1.10.1"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -948,9 +948,7 @@ _TPL = re.compile(r'чтобы клиенты могли увидеть|Ново
                   r'Изменения в графике работы|Your Name|Your Email|Заголовок блока|Текст блока|Сюда можно добавить', re.I)
 _GLUE = re.compile(r'[.!?] ([А-ЯЁ][а-яё]+(?: [а-яёA-Za-z0-9\-]+){0,5}) ([А-ЯЁ][а-яё]{3,})')
 # Известно, ждёт решения Олега: {"сайт/адрес": {фраза, …}} — показываются, выкладку не держат.
-TPL_KNOWN = {
-    "mir-auto.kz/avtoelektrik-po-gruzovym": {"мы стремимся оперативно реагировать", "мы работаем по гибкому графику"},
-}
+TPL_KNOWN = {}   # 09.12: FAQ грузовой mir-auto исправлен по слову Олега («второй заменить на нормальное») — ждущих решения нет
 TPL_KNOWN_WHY = "в FAQ два шаблонных ответа с Тильды — ждёт решения Олега 09.12"
 
 
