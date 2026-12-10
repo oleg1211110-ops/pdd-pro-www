@@ -44,6 +44,21 @@
 (width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
 (redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
 
+Новые страницы в индексе (1.12, 10.12.2026, Олег: «учитывая как мы немножко облажались help нужно этот момент дальше не
+допускать то есть не выпускать страницы 10.000 экземплярами делать постепенно чтобы не навредить»; 02.11 на help разом вышли
+~7 700 шаблонных страниц кодов, 7–9.11 Google выкинул поддомен: 1 925 → 373 страниц в индексе): за ОДНУ выкладку на сайт — не больше
+20 НОВЫХ страниц в индексе (--max-new-indexed). Новая страница в индексе = HTML-страница, которая в «стало» открыта для поиска
+(нет meta robots/googlebot/yandex noindex), а в «было» либо отсутствовала, либо была noindex. Каждая языковая версия — отдельный
+файл, считается отдельно. Страница, которая была noindex и стала открытой (как открытие порции после проверки), тоже «новая».
+Переход страниц в noindex (kodyIndex=deep 08.12) новыми не считается. Заглушки редиректа (meta refresh) и 404.html не считаются.
+Сайт — корень выкладки (site/, www/ или домен/site у sites-www). Больше лимита → код 1: список новых адресов и подсказка
+«разбейте на порции или нужно «да» Олега». 1–20 → зелёный, в отчёте строка «новых страниц в индексе: N».
+Исключение — ТОЛЬКО по «да» Олега, строка в docs/text-loss-ok.txt (сессии и скрипты сами туда не пишут):
+    лимит-новых:<сайт> | дата | слово Олега: <что именно разрешил> до N страниц
+    лимит-новых:avtoelektrik-pro.kz | 2026-12-10 | слово Олега: «да, открываем 57 гео-хабов разом» до 60 страниц
+<сайт> — домен (sites-www: avtoelektrik-pro.kz и т. п.) либо папка выкладки (site, www — как в строке «сайт …» отчёта); «*» — любой сайт. «до N страниц» — обязательный предел
+разрешённого числа новых страниц за выкладку (строка без него не действует). Строка разовая: после выкладки её снимают
+следующим коммитом, иначе она разрешила бы и следующие выкладки (как разовые исключения 1.10).
 Значок во вкладке (1.7, 09.12.2026, Олег: «на все сайты нужно поставить фавикон… на будущее записать — фавиконки обязательно»;
 «Ну да делай по смыслу значки»): у каждого сайта, где в этой выкладке менялись страницы, — красный, если в корне сборки нет
 favicon.ico (или это не ICO); если SVG-значок (favicon.svg, assets/favicon.svg, svg из <link rel=icon> главной) содержит <image>
@@ -99,7 +114,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 
-VERSION = "1.11"
+VERSION = "1.12"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -216,6 +231,9 @@ def _git(repo, *args, inp=None):
     return subprocess.run(["git", "-C", repo, *args], input=inp, capture_output=True)
 
 
+_KNOWN_BLOBS = set()   # id блобов из деревьев git, что читал GitSource.files() — для DirSource.token
+
+
 def _blob_sha(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
@@ -279,8 +297,17 @@ class DirSource(Source):
         return out
 
     def token(self, path):
-        # CRLF/LF не считаем изменением: в git страницы лежат с LF, а файлы сборки на Windows бывают с CRLF
-        return _blob_sha(self.read(path).replace(b"\r\n", b"\n"))
+        # CRLF/LF не считаем изменением: в git страницы лежат с LF, а файлы сборки на Windows бывают с CRLF.
+        # Но если байты файла в точности равны блобу из сравниваемого дерева git (там страница сама лежит с CRLF) — это
+        # та же страница: берём хэш как есть. Иначе страница, байт в байт равная HEAD, считалась «изменённой» (10.12:
+        # 15 страниц курса «Как пользоваться», в git с CRLF, давали ложный красный «нет значка» в выкладке, что их не трогала).
+        data = self.read(path)
+        if b"\r\n" in data:
+            raw = _blob_sha(data)
+            if raw in _KNOWN_BLOBS:
+                return raw
+            data = data.replace(b"\r\n", b"\n")
+        return _blob_sha(data)
 
 
 class GitSource(Source):
@@ -307,6 +334,7 @@ class GitSource(Source):
             if path.lower().endswith((".html", ".htm")):
                 out[path] = meta.split()[2].decode()
         self._tok = out
+        _KNOWN_BLOBS.update(out.values())
         return out
 
     def token(self, path):
@@ -632,6 +660,97 @@ def render_index(idx, allowed, md=False):
     if len(idx) > 200:
         L.append(f"  … и ещё {len(idx) - 200}")
     return "\n".join(L)
+
+
+# ---------------------------------------------------------------- новые страницы в индексе (1.12, Олег 10.12.2026)
+NEW_INDEX_MAX = 20
+NEW_OK_PREFIX = "лимит-новых:"
+_META_REFRESH = re.compile(rb"<meta\b[^>]*http-equiv\s*=\s*[\"']?refresh", re.I)
+
+
+def _newidx_page(raw):
+    """Страница, которая может попасть в индекс: не noindex, не заглушка-редирект."""
+    return not _closed(raw) and not _META_REFRESH.search(raw[:20000])
+
+
+def newidx_check(old, new, subdirs, host="", limit=NEW_INDEX_MAX):
+    """-> {сайт: [(путь, сайт, адрес, почему)]} — новые страницы в индексе по сайтам (корням выкладки).
+    «Новая» = в «стало» открыта для поиска, в «было» отсутствовала или была noindex."""
+    ofiles, nfiles = old.files(), new.files()
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    cand, added = [], set()
+    for p in nfiles:
+        v = split_root(p, subdirs)
+        if not v or p.rsplit("/", 1)[-1].lower() == "404.html":
+            continue
+        if p not in ofiles:
+            cand.append((p, v)); added.add(p)
+        elif tok(old, ofiles, p) != tok(new, nfiles, p):
+            cand.append((p, v))
+    new.prefetch([p for p, _ in cand])
+    maybe = [(p, v) for p, v in cand if _newidx_page(new.read(p))]
+    old.prefetch([p for p, _ in maybe if p not in added])
+    out = {}
+    for p, v in maybe:
+        why = "новая страница" if p in added else None
+        if why is None:
+            if not _closed(old.read(p)):
+                continue
+            why = "была noindex, открыта для поиска"
+        hst, rest = v[0] or host, v[1]
+        pre = p[:len(p) - len(rest) + 1]
+        site = hst or pre.strip("/") or "(корень)"
+        out.setdefault(site, []).append((p, hst, url_of(rest), why))
+    return out
+
+
+def _newidx_allowed(site, entries):
+    """Разрешённый словом Олега предел новых страниц для сайта (макс. из подходящих строк) или None."""
+    best = None
+    for key, date, _lim, text, f, n in entries:
+        if not key.startswith(norm_key(NEW_OK_PREFIX)):
+            continue
+        who = key[len(norm_key(NEW_OK_PREFIX)):].strip("/ ")
+        if who not in ("*", site):
+            continue
+        m = re.search(r"до\s+(\d+)\s+страниц", text, re.I)
+        if m and (best is None or int(m.group(1)) > best[0]):
+            best = (int(m.group(1)), f"{date}: {text}")
+    return best
+
+
+def render_newidx(res, limit, entries, md=False):
+    """-> (текст, красный?)"""
+    L = [""]
+    red = False
+    if not res:
+        L.append("новых страниц в индексе: 0 ✅" if not md else "Новых страниц в индексе: 0.")
+        return "\n".join(L), False
+    for site in sorted(res):
+        pages = res[site]
+        n = len(pages)
+        ok = _newidx_allowed(site, entries)
+        lab = site if site != "(корень)" else "сайт"
+        if n <= limit:
+            L.append(f"новых страниц в индексе: {n} (сайт {lab}, лимит {limit} за выкладку) ✅")
+            continue
+        if ok and n <= ok[0]:
+            L.append(f"✔ новых страниц в индексе: {n} (сайт {lab}) — больше лимита {limit}, но разрешено словом Олега до {ok[0]}: {ok[1]}")
+            continue
+        red = True
+        L.append(f"СЛИШКОМ МНОГО НОВЫХ СТРАНИЦ В ИНДЕКСЕ ❌ — сайт {lab}: {n}, лимит {limit} за выкладку"
+                 + (f" (разрешено словом Олега только до {ok[0]})" if ok else "")
+                 + ". Не публиковать (Олег 10.12: «не выпускать страницы 10.000 экземплярами, делать постепенно»; урок help 02.11: 7 700 страниц разом — Google выкинул поддомен). "
+                   "Разбейте на порции по ≤ 20 (остальное — noindex и вне sitemap до следующей порции) или нужно «да» Олега: "
+                   f"строка в {OK_FILE_REL}: «{NEW_OK_PREFIX}{lab} | дата | слово Олега: … до {n} страниц».")
+        for p, hst, url, why in sorted(pages, key=lambda x: x[2])[:200]:
+            L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+        if n > 200:
+            L.append(f"  … и ещё {n - 200}")
+    return "\n".join(L), red
 
 
 # ---------------------------------------------------------------- значок во вкладке (1.7, Олег 09.12.2026)
@@ -1615,6 +1734,8 @@ def main(argv=None):
     ap.add_argument("--md", help="записать отчёт в Markdown (для issue) в этот файл")
     ap.add_argument("--warn-line-words", type=int, default=40,
                     help="предупреждать (не блокируя), если на странице под порогом исчез абзац из N+ слов; 0 — выключить")
+    ap.add_argument("--max-new-indexed", type=int, default=NEW_INDEX_MAX,
+                    help="сколько НОВЫХ страниц в индексе можно выпустить за одну выкладку на сайт (1.12; по умолчанию 20)")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
@@ -1683,14 +1804,18 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
-    text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + render_index(idx, idx_ok)
+    nwi_res = newidx_check(old, new, subdirs, args.host, args.max_new_indexed)
+    nwi_text, nwi = render_newidx(nwi_res, args.max_new_indexed, entries)
+    text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
-            md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_index(idx, idx_ok, md=True)
+            md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+                  + render_newidx(nwi_res, args.max_new_indexed, entries, md=True)[0]
+                  + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
@@ -1703,7 +1828,7 @@ def main(argv=None):
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or nwi) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
