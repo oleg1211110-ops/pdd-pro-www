@@ -59,6 +59,22 @@
 <сайт> — домен (sites-www: avtoelektrik-pro.kz и т. п.) либо папка выкладки (site, www — как в строке «сайт …» отчёта); «*» — любой сайт. «до N страниц» — обязательный предел
 разрешённого числа новых страниц за выкладку (строка без него не действует). Строка разовая: после выкладки её снимают
 следующим коммитом, иначе она разрешила бы и следующие выкладки (как разовые исключения 1.10).
+Лимиты по сайтам, «лесенка» (1.13, 11.12.2026, правило Олега «Новые страницы — только порциями, лесенкой» в CLAUDE.md проекта): вместо одного лимита 20 —
+лимит на каждый сайт. Старт (за выкладку / за 7 дней): avtoelektrik-pro.kz — 20 / 50; help.avtoelektrik-pro.kz — 10 / 10; pdd-pro.kz — 0 / 0
+(пауза с 11.12: Google взял 4 из 146; снять строкой в docs/new-pages-limits.txt, старт после паузы 15); OneService (sites-www) — 15 / 30; прочие
+сайты sites-www — 10 / 10; неизвестный сайт — 10 / 10. Сайт определяется: sites-www — по папке-домену, остальные — по репо (origin клона,
+GITHUB_REPOSITORY или --site). В отчёте: «лимит для <сайт>: N (источник: встроенный / файл / слово Олега / флаг)».
+Шаг лесенки по данным, без слова Олега — строка в docs/new-pages-limits.txt целевого репо:
+    <сайт> | за выкладку N | дата | основание: GSC …
+    avtoelektrik-pro.kz | за выкладку 30 | 2026-12-28 | основание: GSC 15/20 взято за 14 дн
+Действует последняя строка сайта. Больше ×2 к прошлому действующему лимиту → красный «шаг больше ×2 — нужно «да» Олега» (строка не применяется).
+Строка без основания (даты, «за выкладку N») не действует. Для help строки файла не действуют — только «лимит-новых:» со словом Олега.
+Нет файла / пустой — встроенные лимиты. «лимит-новых:» со словом Олега (docs/text-loss-ok.txt) работает как в 1.12 и главнее всего.
+--max-new-indexed N переопределяет всё (ручные прогоны; недельный счёт тогда не делается).
+За 7 дней: новых страниц в индексе относительно состояния сайта неделю назад (по git-истории репо, нужен коммит старше 7 дней: в Action — шаг
+«База за 7 дней» с fetch --shallow-since). Выше недельной нормы (эталон 50, новые сайты 30, мастера 10, help 10; при шаге лесенки — пропорционально)
+— предупреждение, выше 1,5 нормы — красный. Нет базы в истории — «недельный счёт не выполнен» (не красный). Слово Олега недельный красный снимает.
+
 Значок во вкладке (1.7, 09.12.2026, Олег: «на все сайты нужно поставить фавикон… на будущее записать — фавиконки обязательно»;
 «Ну да делай по смыслу значки»): у каждого сайта, где в этой выкладке менялись страницы, — красный, если в корне сборки нет
 favicon.ico (или это не ICO); если SVG-значок (favicon.svg, assets/favicon.svg, svg из <link rel=icon> главной) содержит <image>
@@ -112,9 +128,10 @@ import os
 import re
 import subprocess
 import sys
+import time
 from html.parser import HTMLParser
 
-VERSION = "1.12"
+VERSION = "1.13"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -662,10 +679,28 @@ def render_index(idx, allowed, md=False):
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------- новые страницы в индексе (1.12, Олег 10.12.2026)
-NEW_INDEX_MAX = 20
+# ---------------------------------------------------------------- новые страницы в индексе (1.12, Олег 10.12.2026; 1.13 — «лесенка», 11.12.2026)
+NEW_INDEX_MAX = 10            # неизвестный сайт (1.13); раньше для всех было 20
 NEW_OK_PREFIX = "лимит-новых:"
+LIMITS_FILE_REL = "docs/new-pages-limits.txt"
+WEEK_DAYS = 7
+WEEK_RED_X = 1.5              # недельная норма превышена в 1,5 раза → красный (в пределах 1,0–1,5 — только предупреждение)
+LADDER_MAX_X = 2              # шаг лесенки по данным: не больше ×2 к прошлому действующему лимиту
+# репо сайта -> сайт (в репо сайта подпапка «site»/«www» — не имя; sites-www различает сайты по домену-папке)
+REPO_SITE = {"avtoelektrik-pro-www": "avtoelektrik-pro.kz", "avtoelektrik-app": "help.avtoelektrik-pro.kz", "pdd-pro-www": "pdd-pro.kz"}
+# Стартовые лимиты по правилу Олега 10–11.12 («лесенка», CLAUDE.md проекта): (за выкладку, за 7 дней, лимит «после паузы», шаг по файлу разрешён)
+SITE_LIMITS = {
+    "avtoelektrik-pro.kz": (20, 50, None, True),                 # эталон: 20 / 50 в неделю
+    "help.avtoelektrik-pro.kz": (10, 10, None, False),           # help (пострадавший): только слово Олега, строка в new-pages-limits.txt не действует
+    # pdd-pro.kz: пауза с 11.12 — Google взял 4 из 146, новые страницы стоят, пока не возьмёт >= 40 %. Снять записью в docs/new-pages-limits.txt
+    # (старт после паузы — как у новых сайтов: 15 за выкладку, лесенка от него).
+    "pdd-pro.kz": (0, 0, 15, True),
+    "oneservice": (15, 30, None, True),                          # OneService (папка oneservice[.kz] в sites-www): новый сайт 15 / 30
+}
+SITES_WWW_DEFAULT = (10, 10, None, True)                         # остальные сайты мастеров (sites-www, вкл. mir-auto): 10 / 10
+UNKNOWN_LIMIT = (NEW_INDEX_MAX, 10, None, True)                  # неизвестный сайт: 10 / 10
 _META_REFRESH = re.compile(rb"<meta\b[^>]*http-equiv\s*=\s*[\"']?refresh", re.I)
+_FOLDER_KEYS = ("site", "www", "(корень)", "")
 
 
 def _newidx_page(raw):
@@ -707,14 +742,87 @@ def newidx_check(old, new, subdirs, host="", limit=NEW_INDEX_MAX):
     return out
 
 
-def _newidx_allowed(site, entries):
+def _site_name(key, repo):
+    """Корень выкладки («site», «www» или домен-папка sites-www) -> имя сайта."""
+    if key in _FOLDER_KEYS and repo in REPO_SITE:
+        return REPO_SITE[repo]
+    return key
+
+
+def builtin_limit(site, repo):
+    """-> (за выкладку, за 7 дней, лимит после паузы, лесенка по файлу разрешена, как назван источник)."""
+    s = norm_key(site)
+    if s in SITE_LIMITS:
+        return SITE_LIMITS[s] + ("встроенный",)
+    if s.split(".")[0] == "oneservice":
+        return SITE_LIMITS["oneservice"] + ("встроенный",)
+    if repo == "sites-www" and s not in _FOLDER_KEYS:
+        return SITES_WWW_DEFAULT + ("встроенный",)
+    return UNKNOWN_LIMIT + ("встроенный, неизвестный сайт",)
+
+
+def _same_site(who, site, key):
+    who = norm_key(who)
+    names = {norm_key(site), norm_key(key)}
+    names |= {n[:-3] for n in list(names) if n.endswith(".kz")}
+    return who == "*" or who in names or (who + ".kz") in names
+
+
+def load_limits(files):
+    """docs/new-pages-limits.txt -> (строки [(сайт, N, дата, основание, файл, номер)], предупреждения).
+    Формат: «<сайт> | за выкладку N | дата | основание: GSC …». Строка без основания (или без даты, или без «за выкладку N») не действует."""
+    rows, warns, seen = [], [], set()
+    for f in files:
+        f = os.path.abspath(f)
+        if f in seen or not os.path.isfile(f):
+            continue
+        seen.add(f)
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for n, line in enumerate(fh, 1):
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = [p.strip() for p in line.split("|")]
+                rest = "|".join(parts[1:])
+                m_n = re.search(r"за\s+выкладку\s+(\d+)", rest, re.I)
+                m_d = re.search(r"\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4}", rest)
+                m_b = re.search(r"основани[ея]\s*:\s*(\S[^|]{2,})", rest, re.I)
+                if len(parts) < 3 or not (m_n and m_d and m_b):
+                    warns.append(f"{os.path.basename(f)}:{n}: строка не действует (нужно: сайт | за выкладку N | дата | основание: …) — «{line[:80]}»")
+                    continue
+                rows.append((norm_key(parts[0]), int(m_n.group(1)), m_d.group(0), m_b.group(1).strip(), f, n))
+    return rows, warns
+
+
+def ladder_limit(site, key, base_rel, resume, file_ok, rows, base_src="встроенный"):
+    """Лимит за выкладку с учётом шагов лесенки из файла. -> (лимит, источник, [заметки], [красное])."""
+    mine = [r for r in rows if _same_site(r[0], site, key) and r[0] != "*"]
+    if not mine:
+        return base_rel, base_src, [], []
+    if not file_ok:
+        return base_rel, base_src, [f"{site}: строки в {LIMITS_FILE_REL} не действуют — для help шаг только словом Олега (строка «{NEW_OK_PREFIX}…»)"], []
+    eff, src, notes, red = base_rel, base_src, [], []
+    for i, (_w, n, date, basis, f, ln) in enumerate(mine):
+        prev = eff if eff > 0 else (resume or 0)
+        if prev and n > LADDER_MAX_X * prev:
+            if i == len(mine) - 1:
+                red.append(f"{site}: {os.path.basename(f)}:{ln} — за выкладку {n} при действующем {prev}: шаг больше ×{LADDER_MAX_X} — нужно «да» Олега "
+                           f"(строку не применяю, лимит остаётся {eff}).")
+            continue
+        if not prev and n > 0 and eff == 0:      # пауза без «лимита после паузы» — строкой не снять
+            continue
+        eff, src = n, f"файл {os.path.basename(f)}, {date}: {basis}"
+    return eff, src, notes, red
+
+
+def _newidx_allowed(site, entries, key=None):
     """Разрешённый словом Олега предел новых страниц для сайта (макс. из подходящих строк) или None."""
     best = None
-    for key, date, _lim, text, f, n in entries:
-        if not key.startswith(norm_key(NEW_OK_PREFIX)):
+    for k, date, _lim, text, f, n in entries:
+        if not k.startswith(norm_key(NEW_OK_PREFIX)):
             continue
-        who = key[len(norm_key(NEW_OK_PREFIX)):].strip("/ ")
-        if who not in ("*", site):
+        who = k[len(norm_key(NEW_OK_PREFIX)):].strip("/ ")
+        if who != "*" and not _same_site(who, site, key if key is not None else site):
             continue
         m = re.search(r"до\s+(\d+)\s+страниц", text, re.I)
         if m and (best is None or int(m.group(1)) > best[0]):
@@ -722,34 +830,147 @@ def _newidx_allowed(site, entries):
     return best
 
 
-def render_newidx(res, limit, entries, md=False):
+def _repo_name(args):
+    """Имя репо сайта: --site, GITHUB_REPOSITORY, иначе origin клона из --old/--new."""
+    if args.site:
+        return args.site
+    env = os.environ.get("GITHUB_REPOSITORY", "")
+    if env:
+        return env.rsplit("/", 1)[-1]
+    for spec in (args.old, args.new):
+        base = split_spec(spec or "")[0]
+        path = base.rsplit("@", 1)[0] if (not os.path.isdir(base) and "@" in base) else base
+        if os.path.isdir(path):
+            r = _git(path, "remote", "get-url", "origin")
+            nm = r.stdout.decode().strip().rstrip("/").rsplit("/", 1)[-1].replace(".git", "") if r.returncode == 0 else ""
+            if nm in REPO_SITE or nm == "sites-www":
+                return nm
+    return ""
+
+
+def _week_base(old, new, args):
+    """Коммит репо, состоянием на ~7 дней назад (последний не новее выкладки − 7 дней): -> (источник, подпись) или (None, причина)."""
+    if args.no_week:
+        return None, "отключена (--no-week)"
+    og = old.inner if isinstance(old, SubSource) else old
+    ng = new.inner if isinstance(new, SubSource) else new
+    g = og if isinstance(og, GitSource) else (ng if isinstance(ng, GitSource) else None)
+    if g is None:
+        return None, "нет git-репозитория"
+    if args.week_base:
+        r = _git(g.repo, "rev-parse", "--verify", "-q", args.week_base + "^{commit}")
+        sha = r.stdout.decode().strip() if r.returncode == 0 else ""
+    else:
+        ts = _git(g.repo, "show", "-s", "--format=%ct", ng.sha).stdout.decode().strip() if isinstance(ng, GitSource) else ""
+        cut = (int(ts) if ts.isdigit() else int(time.time())) - WEEK_DAYS * 86400
+        r = _git(g.repo, "rev-list", "-1", f"--before={cut}", g.sha)
+        sha = r.stdout.decode().strip() if r.returncode == 0 else ""
+    if not sha:
+        return None, f"в истории нет коммита старше {WEEK_DAYS} дней (мелкая выборка: нужен fetch --shallow-since)"
+    sub = split_spec(args.old)[1] if args.old else ""
+    src = GitSource(g.repo, sha)
+    return (SubSource(src, sub) if sub else src), sha[:8]
+
+
+def newidx_plan(res, args, entries, old, new, subdirs):
+    """Лимиты и недельный счёт на каждый сайт, где в выкладке есть новые страницы. -> {key: dict}, [заметки], [красное лесенки]."""
+    repo = _repo_name(args)
+    files = args.limits_file or [os.path.join(r, LIMITS_FILE_REL) for r in _roots(args)]
+    rows, notes_w = load_limits(files)
+    plan, notes, red = {}, list(notes_w), []
+    keys = set(res)
+    if not keys and repo in REPO_SITE:
+        keys = {"site"}      # нулевой выкладке тоже покажем лимит сайта (только для строки в отчёте)
+    for key in sorted(keys):
+        site = _site_name(key, repo)
+        rel, week, resume, file_ok, src = builtin_limit(site, repo)
+        info = dict(site=site, rel=rel, week=week, src=src, week_n=None, week_note="")
+        if args.max_new_indexed is not None:
+            info.update(rel=args.max_new_indexed, src="флаг --max-new-indexed", week=None)
+        else:
+            eff, src2, nts, rd = ladder_limit(site, key, rel, resume, file_ok, rows, src)
+            notes += nts
+            red += rd
+            if eff != rel:
+                week = week * eff // rel if rel else week if eff == 0 else max(week, eff * 2)
+            info.update(rel=eff, src=src2, week=week)
+        plan[key] = info
+    if res and any(i["week"] for i in plan.values() if i["week"] is not None):
+        wsrc, wl = _week_base(old, new, args)
+        if wsrc is None:
+            for i in plan.values():
+                i["week_note"] = f"недельный счёт не выполнен: {wl}"
+        else:
+            wres = newidx_check(wsrc, new, subdirs, args.host)
+            for key, i in plan.items():
+                if key in res and i["week"] is not None:
+                    i["week_n"], i["week_note"] = len(wres.get(key, [])), wl
+    return plan, notes, red
+
+
+def _roots(args):
+    out = []
+    for spec in (args.new, args.old):
+        base = split_spec(spec or "")[0]
+        out.append(base.rsplit("@", 1)[0] if (not os.path.isdir(base) and "@" in base) else base)
+    here = os.path.dirname(os.path.abspath(__file__))
+    return out + [os.path.join(here, ".."), os.path.join(here, "..", "..")]
+
+
+def render_newidx(res, plan, entries, notes=(), ladder_red=(), md=False):
     """-> (текст, красный?)"""
     L = [""]
-    red = False
+    red = bool(ladder_red)
+    for x in notes:
+        L.append("⚠ " + x)
+    for x in ladder_red:
+        L.append("ЛЕСЕНКА ЛИМИТОВ ❌ — " + x)
     if not res:
+        for key, i in plan.items():
+            L.append(f"лимит для {i['site']}: {i['rel']} за выкладку (источник: {i['src']})")
         L.append("новых страниц в индексе: 0 ✅" if not md else "Новых страниц в индексе: 0.")
-        return "\n".join(L), False
-    for site in sorted(res):
-        pages = res[site]
+        return "\n".join(L), red
+    for key in sorted(res):
+        pages = res[key]
         n = len(pages)
-        ok = _newidx_allowed(site, entries)
+        i = plan[key]
+        site, limit = i["site"], i["rel"]
+        ok = _newidx_allowed(site, entries, key)
         lab = site if site != "(корень)" else "сайт"
+        L.append(f"лимит для {lab}: {limit} за выкладку" + (f", {i['week']} за 7 дней" if i["week"] is not None else "")
+                 + f" (источник: {i['src']})")
+        word_ok = False
         if n <= limit:
             L.append(f"новых страниц в индексе: {n} (сайт {lab}, лимит {limit} за выкладку) ✅")
-            continue
-        if ok and n <= ok[0]:
+        elif ok and n <= ok[0]:
+            word_ok = True
             L.append(f"✔ новых страниц в индексе: {n} (сайт {lab}) — больше лимита {limit}, но разрешено словом Олега до {ok[0]}: {ok[1]}")
-            continue
-        red = True
-        L.append(f"СЛИШКОМ МНОГО НОВЫХ СТРАНИЦ В ИНДЕКСЕ ❌ — сайт {lab}: {n}, лимит {limit} за выкладку"
-                 + (f" (разрешено словом Олега только до {ok[0]})" if ok else "")
-                 + ". Не публиковать (Олег 10.12: «не выпускать страницы 10.000 экземплярами, делать постепенно»; урок help 02.11: 7 700 страниц разом — Google выкинул поддомен). "
-                   "Разбейте на порции по ≤ 20 (остальное — noindex и вне sitemap до следующей порции) или нужно «да» Олега: "
-                   f"строка в {OK_FILE_REL}: «{NEW_OK_PREFIX}{lab} | дата | слово Олега: … до {n} страниц».")
-        for p, hst, url, why in sorted(pages, key=lambda x: x[2])[:200]:
-            L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
-        if n > 200:
-            L.append(f"  … и ещё {n - 200}")
+        else:
+            red = True
+            L.append(f"СЛИШКОМ МНОГО НОВЫХ СТРАНИЦ В ИНДЕКСЕ ❌ — сайт {lab}: {n}, лимит {limit} за выкладку (источник: {i['src']})"
+                     + (f"; разрешено словом Олега только до {ok[0]}" if ok else "")
+                     + ("; сайт на паузе (пауза с 11.12: снять записью в docs/new-pages-limits.txt)" if limit == 0 else "")
+                     + ". Не публиковать (Олег 10.12: «не выпускать страницы 10.000 экземплярами, делать постепенно»; урок help 02.11: 7 700 страниц разом — Google выкинул поддомен). "
+                       f"Разбейте на порции по ≤ {limit} (остальное — noindex и вне sitemap до следующей порции) или нужно «да» Олега: "
+                       f"строка в {OK_FILE_REL}: «{NEW_OK_PREFIX}{lab} | дата | слово Олега: … до {n} страниц».")
+            for p, hst, url, why in sorted(pages, key=lambda x: x[2])[:200]:
+                L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+            if n > 200:
+                L.append(f"  … и ещё {n - 200}")
+        # недельный счёт (1.13): предупреждение сверх нормы, красный — в 1,5 раза больше
+        w, wn = i["week"], i["week_n"]
+        if wn is not None and w:
+            if wn > w * WEEK_RED_X and not word_ok:
+                red = True
+                L.append(f"НОВЫХ СТРАНИЦ ЗА 7 ДНЕЙ СЛИШКОМ МНОГО ❌ — сайт {lab}: {wn} с {i['week_note']}, норма {w} в неделю (красный с {int(w * WEEK_RED_X) + 1}). "
+                         "Подождать до следующей недели или нужно «да» Олега.")
+            elif wn > w and not word_ok:
+                L.append(f"⚠ новых страниц за 7 дней: {wn} (сайт {lab}, с {i['week_note']}) — выше нормы {w} в неделю; при {int(w * WEEK_RED_X) + 1} станет красным")
+            else:
+                L.append(f"новых страниц за 7 дней: {wn} (сайт {lab}, с {i['week_note']}, норма {w} в неделю) ✅" if not word_ok
+                         else f"новых страниц за 7 дней: {wn} (сайт {lab}) — выкладка разрешена словом Олега")
+        elif i["week_note"] and w:
+            L.append(f"⚠ {i['week_note']}")
     return "\n".join(L), red
 
 
@@ -1734,8 +1955,13 @@ def main(argv=None):
     ap.add_argument("--md", help="записать отчёт в Markdown (для issue) в этот файл")
     ap.add_argument("--warn-line-words", type=int, default=40,
                     help="предупреждать (не блокируя), если на странице под порогом исчез абзац из N+ слов; 0 — выключить")
-    ap.add_argument("--max-new-indexed", type=int, default=NEW_INDEX_MAX,
-                    help="сколько НОВЫХ страниц в индексе можно выпустить за одну выкладку на сайт (1.12; по умолчанию 20)")
+    ap.add_argument("--max-new-indexed", type=int, default=None,
+                    help="сколько НОВЫХ страниц в индексе можно выпустить за одну выкладку на сайт; переопределяет ВСЕ лимиты (для ручных прогонов); "
+                         "по умолчанию — лимит сайта (1.13: встроенный / docs/new-pages-limits.txt / слово Олега)")
+    ap.add_argument("--site", default="", help="репо/сайт, если по origin его не узнать (avtoelektrik-pro-www, avtoelektrik-app, pdd-pro-www, sites-www)")
+    ap.add_argument("--limits-file", action="append", help="файл шагов лесенки (по умолчанию docs/new-pages-limits.txt)")
+    ap.add_argument("--week-base", default="", help="коммит «состояние неделю назад» для недельного счёта (по умолчанию ищется по git-истории)")
+    ap.add_argument("--no-week", action="store_true", help="не считать новые страницы за 7 дней")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
@@ -1804,8 +2030,9 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
-    nwi_res = newidx_check(old, new, subdirs, args.host, args.max_new_indexed)
-    nwi_text, nwi = render_newidx(nwi_res, args.max_new_indexed, entries)
+    nwi_res = newidx_check(old, new, subdirs, args.host)
+    nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
+    nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n))
@@ -1814,7 +2041,7 @@ def main(argv=None):
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
             md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
-                  + render_newidx(nwi_res, args.max_new_indexed, entries, md=True)[0]
+                  + render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder, md=True)[0]
                   + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)

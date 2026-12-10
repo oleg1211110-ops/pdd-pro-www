@@ -7,6 +7,7 @@
 # держала одну ожидающую проверку — лишняя отменялась. Таймаут 30 минут — запас (гейт 1.5.2 качает страницы одним запросом).
 # Страница потеряла ≥ 25 слов И ≥ 3 %, либо исчезла → задача КРАСНАЯ и в репозитории открывается (или дополняется)
 # issue «Потери текста» со списком ушедших строк — Олегу приходит письмо.
+# 1.13 (11.12.2026): лимиты новых страниц по сайтам («лесенка»), недельный счёт; шаги — docs/new-pages-limits.txt (строка с основанием GSC).
 # Сам инструмент — .github/text_loss_gate.py (копия tools/text_loss_gate.py из avtoelektrik-src, только stdlib, секретов нет).
 # Исключения — docs/text-loss-ok.txt: строка «страница | дата | слово Олега: …», пишется ТОЛЬКО по «да» Олега.
 # Прогон короткий: Python без установок, страницы докачиваются одним запросом и только нужные (--filter=blob:none).
@@ -77,6 +78,19 @@ jobs:
             echo "sha=$BASE" >> "$GITHUB_OUTPUT"
             echo "Сравниваем ${BASE:0:8} → ${GITHUB_SHA:0:8}"
           fi
+
+      - name: База за 7 дней
+        # 1.13: недельный счёт новых страниц — нужен коммит старше 7 дней (только коммиты и деревья, без файлов: --filter=blob:none).
+        # Нет такого коммита в истории — гейт пишет «недельный счёт не выполнен» (не красный).
+        if: steps.base.outputs.skip != 'true'
+        run: |
+          CUT="$(git show -s --format=%ct HEAD)"
+          for D in 14 60 400; do
+            SINCE="$(date -u -d "@$((CUT - D * 86400))" +%Y-%m-%d)"
+            git fetch --no-tags --shallow-since="$SINCE" --filter=blob:none origin "$GITHUB_SHA" 2>/dev/null || true
+            if [ -n "$(git rev-list -1 --before="$((CUT - 7 * 86400))" HEAD 2>/dev/null)" ]; then break; fi
+          done
+          echo "коммитов в истории: $(git rev-list --count HEAD 2>/dev/null || echo ?)"
 
       - name: Гейт текста
         id: gate
