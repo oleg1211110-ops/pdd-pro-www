@@ -61,7 +61,7 @@
 следующим коммитом, иначе она разрешила бы и следующие выкладки (как разовые исключения 1.10).
 Лимиты по сайтам, «лесенка» (1.13, 11.12.2026, правило Олега «Новые страницы — только порциями, лесенкой» в CLAUDE.md проекта): вместо одного лимита 20 —
 лимит на каждый сайт. Старт (за выкладку / за 7 дней): avtoelektrik-pro.kz — 20 / 50; help.avtoelektrik-pro.kz — 10 / 10; pdd-pro.kz — 0 / 0
-(пауза с 11.12: Google взял 4 из 146; снять строкой в docs/new-pages-limits.txt, старт после паузы 15); OneService (sites-www) — 15 / 30; прочие
+(пауза с 11.12: Google взял 4 из 146; снять строкой в docs/new-pages-limits.txt, старт после паузы 15); OneService (sites-www) — 3 / 6 (Олег 11.12 «по три за раз»; открытие ~10 — «лимит-новых:»); прочие
 сайты sites-www — 10 / 10; неизвестный сайт — 10 / 10. Сайт определяется: sites-www — по папке-домену, остальные — по репо (origin клона,
 GITHUB_REPOSITORY или --site). В отчёте: «лимит для <сайт>: N (источник: встроенный / файл / слово Олега / флаг)».
 Шаг лесенки по данным, без слова Олега — строка в docs/new-pages-limits.txt целевого репо:
@@ -85,6 +85,11 @@ favicon.ico (или это не ICO); если SVG-значок (favicon.svg, as
 Так не должно быть исправляй и также посмотри на остальных сайтах»): у сайтов, где в выкладке менялись страницы, главная и до
 2 изменённых страниц с бургером открываются в headless Chrome на 390/375/360 px, бургер (#nav-t) включается — под последним
 пунктом меню больше 24 px пустоты → код 1. Нет Chrome — ⚠ «не проверено» (в Action Chrome есть; путь — переменная CHROME).
+1.15 (11.12.2026): лимит OneService 3 за выкладку / 6 за 7 дней — Олег «ставь по три за раз».
+Кнопки поверх друг друга (1.14, 11.12.2026, Сергей нашёл «наплыв кнопок»: на компьютере «наверх» торчала из-под «Оставить
+заявку»): у сайтов, где в выкладке менялись страницы, главная и до 2 изменённых страниц открываются в headless Chrome на
+821/1024/1280/1440 px (компьютер) и 390/375/360 px (телефон), «наверх» включается (show); прямоугольники видимых
+fixed/sticky-элементов — .to-top, .pbot-fab, .mbar, .mu-mini, шапка — не должны пересекаться больше чем на 2 px → код 1.
 Шаблонный текст и склеенные карточки (1.10, 09.12.2026, Олег: «Подменный и шаблонный текст — ловить; замену текста —
 только по согласованию с Олегом»): на новой или изменённой странице (без noindex) — заготовки конструктора («чтобы клиенты
 могли увидеть», «Мы с радостью предлагаем», «Подробнее Заказать», «акции для новых клиентов», Lorem ipsum…) или блок, где
@@ -131,7 +136,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.13"
+VERSION = "1.15"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -695,7 +700,8 @@ SITE_LIMITS = {
     # pdd-pro.kz: пауза с 11.12 — Google взял 4 из 146, новые страницы стоят, пока не возьмёт >= 40 %. Снять записью в docs/new-pages-limits.txt
     # (старт после паузы — как у новых сайтов: 15 за выкладку, лесенка от него).
     "pdd-pro.kz": (0, 0, 15, True),
-    "oneservice": (15, 30, None, True),                          # OneService (папка oneservice[.kz] в sites-www): новый сайт 15 / 30
+    "oneservice": (3, 6, None, True),                            # OneService (sites-www), Олег 11.12 «ставь по три за раз»: 3 за выкладку, 2 раза в нед. = 6 / 7 дней;
+                                                                 # открытие ядра (~10 ru) — строкой «лимит-новых:» со словом Олега в docs/text-loss-ok.txt
 }
 SITES_WWW_DEFAULT = (10, 10, None, True)                         # остальные сайты мастеров (sites-www, вкл. mir-auto): 10 / 10
 UNKNOWN_LIMIT = (NEW_INDEX_MAX, 10, None, True)                  # неизвестный сайт: 10 / 10
@@ -1612,6 +1618,159 @@ def render_menu(probs, allowed, note, checked, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- кнопки поверх друг друга (1.14, Сергей 11.12.2026)
+# «Наплыв кнопок»: на компьютере «наверх» (.to-top, bottom:20px) вставала под «Оставить заявку» (.pbot-fab) и торчала из-под
+# неё. Проверка: видимые fixed/sticky-элементы не пересекаются больше чем на FLOAT_OVERLAP_MAX px по обеим осям.
+FLOAT_OVERLAP_MAX = 2
+FLOAT_VIEWS = ((1440, 900, False), (1280, 800, False), (1024, 768, False), (821, 800, False),
+               (390, 844, True), (375, 812, True), (360, 740, True))
+FLOAT_PAGES_PER_SITE = 3
+FLOAT_JS = r"""(function(){
+  window.scrollTo(0,500);
+  var tt=document.querySelector('.to-top');
+  if(tt){tt.style.transition='none';tt.classList.add('show');}
+  var sel=[['.to-top','кнопка «наверх»'],['.pbot-fab','кнопка «Спросить мастера»'],['.mbar','нижняя панель'],
+           ['.mu-mini','мини-плеер'],['header','шапка']],items=[];
+  sel.forEach(function(s){
+    var el=document.querySelector(s[0]);if(!el)return;
+    var cs=getComputedStyle(el);
+    if(cs.display==='none'||cs.visibility==='hidden'||parseFloat(cs.opacity)<0.05)return;
+    if(cs.position!=='fixed'&&cs.position!=='sticky')return;
+    var r=el.getBoundingClientRect();if(r.width<1||r.height<1)return;
+    if(r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)return;
+    items.push({n:s[1],l:r.left,t:r.top,r:r.right,b:r.bottom});});
+  return {items:items};})()"""
+
+
+def float_overlaps(items, limit=FLOAT_OVERLAP_MAX):
+    """[(имя1, имя2, ширина, высота пересечения)] для пар прямоугольников, пересекающихся больше limit px по обеим осям."""
+    res = []
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            a, b = items[i], items[j]
+            ow = min(a["r"], b["r"]) - max(a["l"], b["l"])
+            oh = min(a["b"], b["b"]) - max(a["t"], b["t"])
+            if ow > limit and oh > limit:
+                res.append((a["n"], b["n"], round(ow), round(oh)))
+    return res
+
+
+def float_check(old, new, subdirs, host=""):
+    """-> (проблемы [(путь, сайт, адрес, что)], заметка, сколько страниц проверено). Сайты, где в выкладке менялись страницы:
+    главная + до 2 изменённых страниц, где есть «наверх» или «Спросить мастера» или нижняя панель."""
+    import json, shutil, tempfile, time, urllib.request
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v and p.endswith((".html", ".htm"))}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    touched = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    sites = {}
+    for p in sorted(touched):
+        hst, rest = npaths[p]
+        pre = p[:len(p) - len(rest.lstrip("/"))]
+        sites.setdefault(pre, {"host": hst, "pages": []})["pages"].append(p)
+    plan = []
+    for pre, s in sites.items():
+        picks = [pre + "index.html"] if (pre + "index.html") in npaths else []
+        picks += [p for p in s["pages"] if p not in picks and "/app/" not in p and not p.endswith("404.html")]
+        n = 0
+        for p in picks:
+            raw = new.read(p) or b""
+            if not (b"to-top" in raw or b"pbot-fab" in raw or b'class="mbar"' in raw):
+                continue
+            plan.append((pre, s["host"], p, npaths[p][1]))
+            n += 1
+            if n >= FLOAT_PAGES_PER_SITE:
+                break
+    if not plan:
+        return [], "", 0
+    chrome = _chrome_path()
+    if not chrome:
+        return [], "кнопки поверх друг друга НЕ проверены — нет Chrome (задайте CHROME=…); проверит Action «Потери текста»", 0
+    prof = tempfile.mkdtemp(prefix="tlg-float-")
+    args = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+            "--blink-settings=imagesEnabled=false", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            "--remote-debugging-port=0", "--user-data-dir=" + prof, "about:blank"]
+    if sys.platform.startswith("linux"):
+        args.insert(1, "--no-sandbox")
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    servers, probs = {}, []
+    try:
+        port, tl = 0, None
+        for _ in range(300):
+            try:
+                if not port:
+                    port = int(open(os.path.join(prof, "DevToolsActivePort"), encoding="utf-8").read().split()[0])
+                tl = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json/list" % port, timeout=5))
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        if not tl:
+            return [], "кнопки поверх друг друга НЕ проверены — Chrome не запустился (%s)" % chrome, 0
+        ws = _CDP(next(t for t in tl if t.get("type") == "page")["webSocketDebuggerUrl"])
+        ws.call("Page.enable")
+        for pre, hst, p, rest in plan:
+            if pre not in servers:
+                servers[pre] = _menu_server(new, pre)
+            base = servers[pre][0]
+            url = _page_url(rest)
+            ws.call("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False})
+            ws.call("Runtime.evaluate", {"expression": "window.__tlg=1"})
+            ws.call("Page.navigate", {"url": base + url.lstrip("/")})
+            t0 = time.time()
+            while time.time() - t0 < 20:
+                v = ws.call("Runtime.evaluate", {"expression": "!window.__tlg&&document.readyState",
+                                                 "returnByValue": True})["result"].get("value")
+                if v == "complete":
+                    break
+                time.sleep(0.1)
+            found = []
+            for w, h, mob in FLOAT_VIEWS:
+                ws.call("Emulation.setTouchEmulationEnabled", {"enabled": bool(mob)})
+                ws.call("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 2 if mob else 1, "mobile": mob})
+                r = ws.call("Runtime.evaluate", {"expression": FLOAT_JS, "returnByValue": True})["result"].get("value") or {}
+                for a, b, ow, oh in float_overlaps(r.get("items") or []):
+                    found.append("%d px: %s и %s перекрываются на %d×%d px" % (w, a, b, ow, oh))
+            if found:
+                probs.append((p, hst, url, "; ".join(found)))
+    except Exception as e:
+        return [], "кнопки поверх друг друга НЕ проверены — сбой Chrome: %s" % e, 0
+    finally:
+        for s in servers.values():
+            s[1].shutdown()
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(prof, ignore_errors=True)
+    return probs, "", len(plan)
+
+
+def render_float(probs, allowed, note, checked, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(("- " if md else "") + f"✔ кнопки, разрешено словом Олега: {(hst + url) if hst else url} — {ok}")
+    if note:
+        L.append("⚠ " + note)
+    if not probs:
+        if checked:
+            L.append(f"КНОПКИ НЕ ПЕРЕКРЫВАЮТ ДРУГ ДРУГА ✅ (страниц {checked}, 821–1440 и 360–390 px)" if not md
+                     else f"Кнопки не перекрывают друг друга (страниц {checked}).")
+        return "\n".join(L)
+    L.append(f"КНОПКИ ПОВЕРХ ДРУГ ДРУГА ❌ — {len(probs)}. Не публиковать (Сергей 11.12: «наплыв кнопок»): «наверх», «Спросить "
+             f"мастера», нижняя панель, мини-плеер и шапка не должны перекрываться больше чем на {FLOAT_OVERLAP_MAX} px "
+             f"(site_new.py: .to-top, .pbot-fab, .mbar, .mu-mini).")
+    for p, hst, url, why in probs[:100]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
 # ---------------------------------------------------------------- картинки, ссылки, переходы (1.5, Олег 07.12.2026)
 # Олег 07.12: «нужно организовать так чтобы ничего не терялось картинки тексты количество текста переходы ссылки».
 # Повод: выкладка PageSpeed 07.12 молча сняла WebP и размеры картинок с 427 страниц — текст и индексация были целы.
@@ -2024,6 +2183,12 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (mnu_ok.append((p, hst, url, why, ok)) if ok else mnu.append((p, hst, url, why)))
+    flt, flt_ok = [], []
+    flt_all, flt_note, flt_n = float_check(old, new, subdirs, args.host)
+    for p, hst, url, why in flt_all:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (flt_ok.append((p, hst, url, why, ok)) if ok else flt.append((p, hst, url, why)))
     orp, orp_ok = [], []
     orp_red, orp_long = orphan_check(old, new, subdirs, args.host)
     for p, hst, url, why in orp_red:
@@ -2035,7 +2200,8 @@ def main(argv=None):
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
-            + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n))
+            + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
+            + render_float(flt, flt_ok, flt_note, flt_n))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -2048,14 +2214,15 @@ def main(argv=None):
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
                   + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
                   + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True)
-                  + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True))
+                  + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True)
+                  + render_float(flt, flt_ok, flt_note, flt_n, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or nwi) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
