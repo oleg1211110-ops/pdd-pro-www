@@ -113,6 +113,18 @@ Title услуги по формуле (1.8, 09.12.2026, Олег: «title со�
 Старые страницы, у которых title не менялся, не проверяются (их title приведены 09.12 по таблице). Исключения — тот же файл.
 Марки и ЭБУ по производителям (title вида « — модели») — ещё и без города (Алматы/Астана) в title, H1 и description, если
 страница новая или они поменялись (Олег 09.12: «Услуги основные оставляем Алматы А когда идут бренды там Алматы убираем»).
+Дубли title и description (1.16, 12.12.2026, Олег, регламент SEO; Яндекс.Вебмастер показал дубли): среди страниц, открытых для поиска
+(нет noindex, не заглушка-редирект, не canonical на другую страницу), группы с одинаковым <title> и одинаковым <meta description> (после
+нормализации пробелов; пустые не считаются). Красный — НОВЫЙ дубль: новая группа или страница, добавленная в группу в этой выкладке (в т. ч.
+открытая из noindex или с изменённым title/description). Давние группы — ⚠ жёлтый список, выкладку не держат. Языковые версии: одинаковый
+title у ru и kk/en — дубль, разный — нет. Сайт > 3000 страниц (help): только среди изменённых и новых. Исключение — запись со страницей в
+docs/text-loss-ok.txt (как у прочих проверок, только по слову Олега). Полный список групп: --dups-report файл --new <источник>.
+Порог готовности открываемых страниц (1.16, Олег: «страницу открываем только доведённой, не шаблон»): для страниц, открытых в этой выкладке
+(в «было» noindex или не было), печатается всегда: слов в основном блоке (<main>, иначе тело без шапки/меню/подвала), сходство, входящие ссылки.
+(а) сходство — доля 5-словных шинглов страницы, общих с самым похожим соседом по разделу (первый сегмент пути; плоские страницы /x/ — раздел
+«(корень)»; язык ru/kk/en отдельно; соседи — все страницы раздела в «стало», в разделе > 300 — выборка 300 + открываемые): > 60 % → красный
+«похожа на шаблон». (б) ≥ 3 ссылок на страницу из текста других открытых страниц сайта (nav/header/footer не считаются; если в сборке их
+нет — считаются все ссылки): меньше → красный. Исключение — строка `готовность: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -136,7 +148,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.15"
+VERSION = "1.16"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -1999,6 +2011,327 @@ def render_assets(probs, allowed, notes, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- дубли title/description (1.16, Олег 12.12.2026)
+DUP_FULL_MAX = 3000          # больше страниц в корне (help ~9 700): дубли — только среди изменённых/новых страниц (полная сверка — по запросу)
+_CANON = re.compile(rb"<link\b[^>]*\brel\s*=\s*[\"']canonical[\"'][^>]*>", re.I)
+_CANON_HREF = re.compile(rb"\bhref\s*=\s*[\"']([^\"']*)", re.I)
+_DESC2 = re.compile(rb"<meta\b[^>]*\bname\s*=\s*[\"']description[\"'][^>]*>", re.I)
+_CONTENT = re.compile(rb"\bcontent\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
+
+
+def _norm_ws(s):
+    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+
+
+def _meta_info(raw, url=""):
+    """-> None (страница не в индексе: noindex / заглушка / canonical на другую) или (title, description)."""
+    if not _newidx_page(raw):
+        return None
+    head = raw[:120000]
+    cm = _CANON.search(head)
+    if cm:
+        hm = _CANON_HREF.search(cm.group(0))
+        if hm:
+            norm = lambda x: "/" + re.sub(r"(?:^|/)index\.html?$", "", re.sub(r"(?i)^(?:https?:)?//[^/]+", "", x.strip())).strip("/")
+            if norm(html.unescape(hm.group(1).decode("utf-8", "replace"))) != norm(url or "/"):
+                return None        # canonical на другую страницу: в индекс эта не пойдёт, дублем не считается
+    t = _TITLE.search(head)
+    title = _norm_ws(t.group(1).decode("utf-8", "replace")) if t else ""
+    dm = _DESC2.search(head)
+    desc = ""
+    if dm:
+        cc = _CONTENT.search(dm.group(0))
+        if cc:
+            desc = _norm_ws((cc.group(1) if cc.group(1) is not None else cc.group(2)).decode("utf-8", "replace"))
+    return title, desc
+
+
+def _site_pages(files, subdirs, host):
+    """{путь: (корень_сайта, хост, адрес)} для HTML-страниц (без 404.html и файлов подтверждения прав)."""
+    out = {}
+    for p in files:
+        if not p.endswith((".html", ".htm")) or p.rsplit("/", 1)[-1].lower() == "404.html":
+            continue
+        v = split_root(p, subdirs)
+        if not v:
+            continue
+        hst, rest = v[0] or host, v[1]
+        out[p] = (p[:len(p) - len(rest) + 1], hst, _page_url(rest))
+    return out
+
+
+def collect_dups(src, files, pages, pre, only=None):
+    """Группы дублей среди страниц корня pre, открытых для поиска. -> {'title': {значение: [путь…]}, 'description': {…}} (группы ≥ 2).
+    only — читать только эти пути (большие сайты)."""
+    paths = [p for p, v in pages.items() if v[0] == pre and (only is None or p in only)]
+    src.prefetch(paths)
+    tt, dd = {}, {}
+    for p in paths:
+        info = _meta_info(src.read(p), pages[p][2])
+        if info is None:
+            continue
+        if info[0]:
+            tt.setdefault(info[0], []).append(p)
+        if info[1]:
+            dd.setdefault(info[1], []).append(p)
+    return {"title": {k: v for k, v in tt.items() if len(v) > 1}, "description": {k: v for k, v in dd.items() if len(v) > 1}}
+
+
+def dup_check(old, new, subdirs, host=""):
+    """-> (красные [(путь, сайт, адрес, что)], жёлтые {корень: {'title': [(значение, [адреса])], 'description': […]}}, заметки, число прочитанных корней).
+    Красный — НОВАЯ группа дублей или страница, добавленная в уже существующую группу (в этой выкладке). Давние дубли — жёлтые."""
+    ofiles, nfiles = old.files(), new.files()
+    npg, opg = _site_pages(nfiles, subdirs, host), _site_pages(ofiles, subdirs, host)
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = {p for p in npg if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)}
+    touched = {npg[p][0] for p in changed} | {opg[p][0] for p in opg if p not in nfiles}
+    red, yellow, notes = [], {}, []
+    for pre in sorted(touched):
+        nroot = [p for p, v in npg.items() if v[0] == pre]
+        if not any(p == pre + "index.html" for p in nroot):
+            continue
+        big = len(nroot) > DUP_FULL_MAX
+        hst = npg[pre + "index.html"][1]
+        only = {p for p in nroot if p in changed} if big else None
+        if big:
+            notes.append(f"{hst or pre.strip('/') or 'сайт'}: {len(nroot)} страниц (> {DUP_FULL_MAX}) — дубли title/description ищутся только среди "
+                         f"изменённых и новых страниц ({len(only)}); полная сверка — python tools/text_loss_gate.py --dups-report <файл> --new <папка>")
+        old.prefetch([p for p in changed if p in ofiles and npg[p][0] == pre])
+        g = collect_dups(new, nfiles, npg, pre, only)
+        label = hst or pre.strip("/") or "(корень)"
+        for kind in ("title", "description"):
+            for val, members in sorted(g[kind].items(), key=lambda kv: kv[0]):
+                added, still = [], []
+                for p in members:
+                    if p in ofiles and tok(old, ofiles, p) == tok(new, nfiles, p) and p in opg:
+                        # не менялась: была в этой группе, если была открыта (иначе — открыта в этой выкладке, но это тоже изменение токена не даёт)
+                        still.append(p)
+                    elif p in ofiles:
+                        info = _meta_info(old.read(p), opg[p][2]) if p in opg else None
+                        (still if info and (info[0] if kind == "title" else info[1]) == val else added).append(p)
+                    else:
+                        added.append(p)
+                urls = [(npg[p][1] + npg[p][2]) if npg[p][1] else npg[p][2] for p in members]
+                if added:
+                    for p in added:
+                        _, h2, u2 = npg[p]
+                        others = [x for x in urls if x != ((h2 + u2) if h2 else u2)]
+                        red.append((p, h2, u2, f"{kind} совпадает ещё с {len(others)} стр.: " + ", ".join(others[:4])
+                                    + (" …" if len(others) > 4 else "") + f" — «{val[:90]}»"))
+                else:
+                    yellow.setdefault(label, {"title": [], "description": []})[kind].append((val, urls))
+    return red, yellow, notes
+
+
+def render_dups(probs, allowed, yellow, notes, md=False):
+    L = [""]
+    for x in notes:
+        L.append("⚠ " + x)
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ дубль, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    ng = sum(len(v["title"]) + len(v["description"]) for v in yellow.values())
+    if ng:
+        pg = {}
+        for lab, v in yellow.items():
+            for kind in ("title", "description"):
+                for _, urls in v[kind]:
+                    pg.setdefault(lab + ":" + kind, set()).update(urls)
+        L.append(f"⚠ давние дубли title/description — групп {ng} (выкладку не держат, чинить отдельно): "
+                 + "; ".join(f"{k} — {len(s)} стр." for k, s in sorted(pg.items())))
+        shown = 0
+        for lab, v in sorted(yellow.items()):
+            for kind in ("title", "description"):
+                for val, urls in v[kind]:
+                    if shown >= 12:
+                        break
+                    L.append(("- " if md else "  ") + f"[{lab} {kind}] «{val[:80]}» — {len(urls)} стр.: " + ", ".join(urls[:3]) + (" …" if len(urls) > 3 else ""))
+                    shown += 1
+        if ng > shown:
+            L.append(f"  … и ещё {ng - shown} групп (полный список: --dups-report)")
+    if not probs:
+        L.append("НОВЫХ ДУБЛЕЙ TITLE/DESCRIPTION НЕТ ✅" if not md else "Новых дублей title/description нет.")
+        return "\n".join(L)
+    L.append(f"НОВЫЕ ДУБЛИ TITLE/DESCRIPTION ❌ — {len(probs)}. Не публиковать (Олег 12.12, регламент SEO: у каждой страницы свой title и description; "
+             "Яндекс.Вебмастер считает дубли ошибкой). Поправить title/description новой страницы или показать Олегу.")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- порог готовности открываемых страниц (1.16, Олег 12.12.2026)
+READY_PREFIX = "готовность:"
+READY_SIM_MAX = 60.0         # % шинглов страницы, общих с самым похожим соседом по разделу, — больше → «похожа на шаблон»
+READY_LINKS_MIN = 3          # входящих ссылок из текста других открытых страниц сайта (меню и подвал не считаем)
+READY_SAMPLE = 300           # в разделе больше страниц — сравнивать с выборкой (+ все открываемые)
+READY_SHINGLE = 5
+_STRIP_NAV = re.compile(rb"<(nav|header|footer|template|script|style|noscript)\b.*?</\1\s*>", re.I | re.S)
+_HAS_NAV = re.compile(rb"<(?:nav|header|footer)\b", re.I)
+_MAIN = re.compile(r"<main\b.*?</main\s*>", re.I | re.S)
+
+
+def _lang_section(url):
+    segs = [s for s in url.strip("/").split("/") if s]
+    lang = "ru"
+    if segs and segs[0].lower() in ("kk", "kz", "en", "ru"):
+        lang = segs[0].lower()
+        segs = segs[1:]
+    return lang, (segs[0] if len(segs) >= 2 else "(корень)")
+
+
+def _main_tokens(raw):
+    s = raw.decode("utf-8", "replace")
+    m = _MAIN.search(s)
+    lines = visible_lines(m.group(0) if m else s)
+    return [w.lower() for w in _WORD.findall(" ".join(lines))]
+
+
+def _shingles(toks, n=READY_SHINGLE):
+    return {" ".join(toks[i:i + n]) for i in range(len(toks) - n + 1)} if len(toks) >= n else set()
+
+
+def ready_check(old, new, subdirs, host, nwi_res):
+    """Для страниц, открытых для поиска в этой выкладке (были noindex или отсутствовали): слов, шаблонность, входящие ссылки.
+    -> [{p, host, url, words, sim, nb, inb, inb_all, red: [причины]}]"""
+    opened = [(p, h, u, why) for pages in nwi_res.values() for p, h, u, why in pages]
+    if not opened:
+        return []
+    nfiles = new.files()
+    npg = _site_pages(nfiles, subdirs, host)
+    by_pre = {}
+    for p, h, u, why in opened:
+        if p in npg:
+            by_pre.setdefault(npg[p][0], []).append(p)
+    out = []
+    for pre, targets in sorted(by_pre.items()):
+        nroot = {p: v for p, v in npg.items() if v[0] == pre}
+        hst = nroot[targets[0]][1]
+        new.prefetch(list(nroot))
+        raws_open, urlmap = {}, {}
+        inb, inb_all = {}, {}
+        can_split = False
+        for p, (_, _, u) in nroot.items():
+            raw = new.read(p)
+            is_open = _newidx_page(raw)
+            if not is_open:
+                continue
+            urlmap[p] = u
+            if _HAS_NAV.search(raw):
+                can_split = True
+            for x in _link_targets(raw, u, hst):
+                if x != u:
+                    inb_all.setdefault(x, set()).add(u)
+            for x in _link_targets(_STRIP_NAV.sub(b" ", raw), u, hst):
+                if x != u:
+                    inb.setdefault(x, set()).add(u)
+        sh_cache = {}
+
+        def sh(p):
+            if p not in sh_cache:
+                sh_cache[p] = _shingles(_main_tokens(new.read(p)))
+            return sh_cache[p]
+
+        sect = {}
+        for p, (_, _, u) in nroot.items():
+            sect.setdefault(_lang_section(u), []).append(p)
+        for p in sorted(targets):
+            u = nroot[p][2]
+            toks = _main_tokens(new.read(p))
+            mine = _shingles(toks)
+            key = _lang_section(u)
+            neigh = [q for q in sect.get(key, []) if q != p]
+            if len(neigh) > READY_SAMPLE:
+                keep = set(targets)
+                neigh = [q for q in sorted(neigh, key=lambda q: hashlib.md5(q.encode()).hexdigest())[:READY_SAMPLE]] \
+                    + [q for q in neigh if q in keep and q not in neigh[:READY_SAMPLE]]
+            new.prefetch(neigh)
+            best, bq = 0.0, ""
+            if mine:
+                for q in neigh:
+                    c = len(mine & sh(q)) * 100.0 / len(mine)
+                    if c > best:
+                        best, bq = c, q
+            ct = len(inb.get(u, ())) if can_split else len(inb_all.get(u, ()))
+            ca = len(inb_all.get(u, ()))
+            why = []
+            if best > READY_SIM_MAX:
+                why.append(f"похожа на шаблон: {nroot[bq][1] + nroot[bq][2] if nroot[bq][1] else nroot[bq][2]}, {best:.0f} %")
+            if ct < READY_LINKS_MIN:
+                why.append(f"ссылок на неё {ct} < {READY_LINKS_MIN}" + ("" if can_split else " (меню отделить нельзя — считаны все)"))
+            out.append(dict(p=p, host=nroot[p][1], url=u, words=len(toks), sim=best, nb=(nroot[bq][2] if bq else ""),
+                            inb=ct, inb_all=ca, split=can_split, why=why, section=key[1], lang=key[0], n_neigh=len(neigh)))
+    return out
+
+
+def render_ready(rows, allowed, md=False):
+    L = [""]
+    if not rows:
+        L.append("порог готовности: открываемых страниц нет" if not md else "Порог готовности: открываемых страниц нет.")
+        return "\n".join(L)
+    bad = [r for r in rows if r["why"]]
+    L.append(f"Порог готовности открываемых страниц (шаблонность ≤ {READY_SIM_MAX:g} % общих 5-словных шинглов с соседом по разделу; "
+             f"≥ {READY_LINKS_MIN} ссылок из текста других открытых страниц) — страниц: {len(rows)}")
+    for r in rows:
+        a = (r["host"] + r["url"]) if r["host"] else r["url"]
+        mark = "❌" if r["why"] else "✅"
+        L.append(("- " if md else "  ") + f"{a} — слов {r['words']}, сходство {r['sim']:.0f} % (сосед {r['nb'] or '—'}, раздел {r['lang']}/{r['section']}, сравнено {r['n_neigh']}), "
+                 f"входящих ссылок {r['inb']}" + (f" (с меню/подвалом {r['inb_all']})" if r["split"] else " (меню не отделить)") + f" {mark}")
+    for r in allowed:
+        a = (r["host"] + r["url"]) if r["host"] else r["url"]
+        L.append(f"✔ готовность, разрешено словом Олега: {a} — {'; '.join(r['why'])} — {r['ok']}")
+    if bad:
+        L.append(f"СТРАНИЦА НЕ ГОТОВА К ОТКРЫТИЮ ❌ — {len(bad)}. Не публиковать (Олег: «страницу открываем только доведённой, не шаблон»): "
+                 "доработать текст/добавить ссылки с других страниц или показать Олегу.")
+        for r in bad:
+            a = (r["host"] + r["url"]) if r["host"] else r["url"]
+            L.append(("- " if md else "  ") + f"{a} — " + "; ".join(r["why"]))
+    else:
+        L.append("ВСЕ ОТКРЫВАЕМЫЕ СТРАНИЦЫ ГОТОВЫ ✅" if not md else "Все открываемые страницы готовы.")
+    return "\n".join(L)
+
+
+def ready_apply_ok(rows, entries):
+    """Исключение: «готовность: <адрес> | дата | слово Олега: …». -> (ещё красные, разрешённые)."""
+    pref = norm_key(READY_PREFIX)
+    allowed = []
+    for r in rows:
+        if not r["why"]:
+            continue
+        keys = page_keys(r["p"], r["host"], r["url"])
+        for k, date, _lim, text, f, n in entries:
+            if k.startswith(pref) and k[len(pref):].strip("/ ") in keys:
+                r["ok"] = f"{date}: {text}"
+                allowed.append(dict(r))
+                r["why"] = []
+                break
+    return allowed
+
+
+def dups_report(src_spec, subdirs, host, out_path):
+    """Полный список групп дублей title/description (для ручного разбора): --dups-report файл --new <источник>."""
+    new = make_source(src_spec)
+    nfiles = new.files()
+    npg = _site_pages(nfiles, subdirs, host)
+    res = {}
+    for pre in sorted({v[0] for v in npg.values()}):
+        if pre + "index.html" in npg:
+            res[pre] = collect_dups(new, nfiles, npg, pre)
+    L = []
+    for pre, g in res.items():
+        L.append(f"## {pre or '(корень)'}")
+        for kind in ("title", "description"):
+            L.append(f"### {kind}: групп {len(g[kind])}, страниц {sum(len(v) for v in g[kind].values())}")
+            for val, mem in sorted(g[kind].items(), key=lambda kv: -len(kv[1])):
+                L.append(f"- «{val}» — {len(mem)} стр.")
+                for p in mem:
+                    L.append(f"  - {npg[p][1] + npg[p][2] if npg[p][1] else npg[p][2]}")
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(L) + "\n")
+    return res, npg
+
+
 def addr(r):
     return (r["host"] + r["url"]) if r["host"] else r["url"]
 
@@ -2122,11 +2455,18 @@ def main(argv=None):
     ap.add_argument("--week-base", default="", help="коммит «состояние неделю назад» для недельного счёта (по умолчанию ищется по git-истории)")
     ap.add_argument("--no-week", action="store_true", help="не считать новые страницы за 7 дней")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
+    ap.add_argument("--dups-report", help="не сравнивать, а записать в этот файл ВСЕ группы дублей title/description источника --new (1.16)")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
     ap.add_argument("--max-pages", type=int, default=60, help="сколько страниц подробно печатать (остальные — списком)")
     args = ap.parse_args(argv)
 
+    if args.dups_report:
+        if not args.new:
+            ap.error("--dups-report требует --new")
+        res, _ = dups_report(args.new, args.subdir or [""], args.host, args.dups_report)
+        print("групп title:", sum(len(g["title"]) for g in res.values()), "групп description:", sum(len(g["description"]) for g in res.values()))
+        return 0
     if args.repo:
         if args.old or args.new:
             ap.error("--repo не сочетается с --old/--new")
@@ -2196,12 +2536,22 @@ def main(argv=None):
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
     nwi_res = newidx_check(old, new, subdirs, args.host)
+    dup_red, dup_yellow, dup_notes = dup_check(old, new, subdirs, args.host)
+    dup, dup_ok = [], []
+    for p, hst, url, why in dup_red:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (dup_ok.append((p, hst, url, why, ok)) if ok else dup.append((p, hst, url, why)))
+    rdy_rows = ready_check(old, new, subdirs, args.host, nwi_res)
+    rdy_ok = ready_apply_ok(rdy_rows, entries)
+    rdy = [r for r in rdy_rows if r["why"]]
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
-            + render_float(flt, flt_ok, flt_note, flt_n))
+            + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
+            + render_ready(rdy_rows, rdy_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -2215,14 +2565,16 @@ def main(argv=None):
                   + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
                   + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True)
                   + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True)
-                  + render_float(flt, flt_ok, flt_note, flt_n, md=True))
+                  + render_float(flt, flt_ok, flt_note, flt_n, md=True)
+                  + render_dups(dup if ml > 2 else dup[:40], dup_ok, dup_yellow, dup_notes, md=True)
+                  + render_ready(rdy_rows, rdy_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
