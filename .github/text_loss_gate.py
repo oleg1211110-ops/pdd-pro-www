@@ -113,6 +113,23 @@ Title услуги по формуле (1.8, 09.12.2026, Олег: «title со�
 Старые страницы, у которых title не менялся, не проверяются (их title приведены 09.12 по таблице). Исключения — тот же файл.
 Марки и ЭБУ по производителям (title вида « — модели») — ещё и без города (Алматы/Астана) в title, H1 и description, если
 страница новая или они поменялись (Олег 09.12: «Услуги основные оставляем Алматы А когда идут бренды там Алматы убираем»).
+Формула студии (1.17, 12.12.2026, Олег: «для OneService формула студии хорошо»; «Ставим так: формула студии, главная без города… ставь»):
+у сайта студии (STUDIO_SITES: OneService — папка sites-www «oneservice» или canonical на oneservice.kz) title страницы услуги
+(то же условие, что в 1.8: "@type":"Service", не статья, не главная; новая или с изменённым <title>) — «что ищут + город — OneService»:
+заканчивается на « — OneService», без разделителей | ¦, не длиннее 60 знаков, без цен «от … тг» и ₸, значков, «24/7», «с оператором».
+Телефон и имя НЕ требуются (у студии телефон — в description). Остальные сайты — формула 1.8 без изменений. Исключения — тот же файл.
+Подтверждение в поисковиках (1.18, Олег 13.12.2026: «записать в правила чтобы сайты у нас всегда были видны и знакомы
+поисковикам… это тут прямо шаг назад»; у эталона слетело подтверждение GSC после переезда): из корня сайта пропал или испорчен
+файл подтверждения прав google<код>.html / yandex_<код>.html / BingSiteAuth.xml, либо с главной пропал мета-тег
+google-site-verification / yandex-verification → код 1. Только «было → стало»; замена кода (файл того же поисковика
+остался, другой убран — как на pdd-pro.kz 04.12) — не красный, а ⚠. Пропажу счётчиков GA4 и Метрики ловит проверка индексации
+(1.6). Исключения — тот же файл.
+Услуги из меню и хаба (1.18, Олег 13.12: «каждый сайт — по структуре эталона»; на mir-auto 16 услуг из 22 не были видны в меню):
+страница услуги из sitemap (та же, что у сирот: "@type":"Service", не статья, не главная, не /app, без noindex) должна открываться
+в один клик из меню (<header> главной) или из хаба «Услуги» (пункт меню «Услуги»: страница /servis, /uslugi…, либо раздел главной
+по якорю /#uslugi; ссылки шапки и подвала хаба не считаются). Красный — НОВАЯ недостижимая: новая страница, страница, открытая
+для поиска в этой выкладке, или потерявшая место в меню и хабе. Давние — ⚠ списком, выкладку не держат. Сайт > 3000 страниц
+(help) — только новые. Меню не найдено — ⚠ «не проверено». Исключения — тот же файл, по слову Олега.
 Дубли title и description (1.16, 12.12.2026, Олег, регламент SEO; Яндекс.Вебмастер показал дубли): среди страниц, открытых для поиска
 (нет noindex, не заглушка-редирект, не canonical на другую страницу), группы с одинаковым <title> и одинаковым <meta description> (после
 нормализации пробелов; пустые не считаются). Красный — НОВЫЙ дубль: новая группа или страница, добавленная в группу в этой выкладке (в т. ч.
@@ -148,7 +165,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.16"
+VERSION = "1.18"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -1126,6 +1143,39 @@ def title_problem(title):
     return "нет телефона и имени мастера (формула: направление + город + телефон + имя; у марок — « — модели через запятую»)"
 
 
+# формула студии (1.17, Олег 12.12.2026: «для OneService формула студии хорошо»; «Ставим так: формула студии, главная без города… ставь»)
+STUDIO_SITES = {"oneservice": "OneService"}      # сайт (папка sites-www / первая часть домена) → бренд в конце title
+STUDIO_TITLE_MAX = 60
+_STUDIO_CANON = re.compile(rb'<link\s+rel\s*=\s*["\']canonical["\']\s+href\s*=\s*["\']https?://(?:www\.)?([^/"\']+)', re.I)
+
+
+def _studio_brand(hst, raw):
+    """Бренд студии, если страница с сайта студии (по метке сайта или по canonical), иначе None."""
+    k = (hst or "").strip("/").split("/")[0].split(".")[0].lower()
+    if k in STUDIO_SITES:
+        return STUDIO_SITES[k]
+    m = _STUDIO_CANON.search(raw or b"")
+    return STUDIO_SITES.get(m.group(1).decode("ascii", "replace").split(".")[0].lower()) if m else None
+
+
+def studio_title_problem(title, brand):
+    """Что не так с title услуги сайта студии (None — по формуле студии): «что ищут + город — <бренд>», ≤ 60 знаков."""
+    if not title:
+        return "нет <title>"
+    if re.search(r"[|¦]", title):
+        return f"в title разделитель | или ¦ — бренд ставят в конце через « — » («Создание сайтов в Алматы под ключ — {brand}»)"
+    for rx, what in _TITLE_BAD:
+        if rx.search(title):
+            return f"в title {what} — по формуле студии только то, что ищут, город и бренд"
+    if re.search(r"\d[\d\s\u00a0]*(?:₸|тг\b|тенге)", title):
+        return "в title цена — цены в title не ставим"
+    if not re.search(r"\s[—]\s" + re.escape(brand) + r"$", title):
+        return f"title должен заканчиваться на « — {brand}» (формула студии: что ищут + город — {brand})"
+    if len(title) > STUDIO_TITLE_MAX:
+        return f"title длиннее {STUDIO_TITLE_MAX} знаков ({len(title)}) — на телефоне обрежется, Google перепишет"
+    return None
+
+
 def title_check(old, new, subdirs, host=""):
     """-> [(путь, сайт, адрес, что не так)]. Только страницы услуг: новые и те, где поменялся <title>."""
     ofiles, nfiles = old.files(), new.files()
@@ -1150,7 +1200,8 @@ def title_check(old, new, subdirs, host=""):
         t = _title_of(raw)
         oraw = old.read(p) if p in ofiles else None
         if oraw is None or _title_of(oraw) != t:
-            why = title_problem(t)
+            sb = _studio_brand(hst, raw)                  # 1.17: сайт студии — своя формула, телефон и имя не нужны
+            why = studio_title_problem(t, sb) if sb else title_problem(t)
             if why:
                 probs.append((p, hst, url, f"{why}: «{t}»"))
         # марки и ЭБУ по производителям — без города в title, H1 и description (Олег 09.12: «когда идут бренды там Алматы
@@ -1173,7 +1224,8 @@ def render_titles(probs, allowed, md=False):
         L.append("TITLE УСЛУГ ПО ФОРМУЛЕ ✅" if not md else "Title услуг по формуле.")
         return "\n".join(L)
     L.append(f"TITLE УСЛУГИ НЕ ПО ФОРМУЛЕ ❌ — {len(probs)}. Не публиковать (эталон Олега 09.12): направление + город + "
-             "телефон мастера страницы + имя; марки и ЭБУ — « — модели/маркировки из текста страницы», без телефона и города.")
+             "телефон мастера страницы + имя; марки и ЭБУ — « — модели/маркировки из текста страницы», без телефона и города; "
+             "сайт студии (OneService, 1.17) — «что ищут + город — OneService», ≤ 60 знаков, без | и цен.")
     for p, hst, url, why in probs[:200]:
         L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
     if len(probs) > 200:
@@ -1297,6 +1349,231 @@ def render_orphans(probs, allowed, longtime, md=False):
         return "\n".join(L)
     L.append(f"СТРАНИЦА-СИРОТА ❌ — {len(probs)}. Не публиковать (Олег 09.12: «главные страницы и услуги в индексации»): "
              "на страницу услуги не ведёт ни одна ссылка — Google её не найдёт. Поставить ссылку с /servis, хаба или «Связанных услуг».")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- подтверждение прав в поисковиках (1.18, Олег 13.12.2026)
+_VERIFY_FILE = re.compile(r"^(?:google[0-9a-f]{16}\.html|yandex_[0-9a-f]{16}\.html|BingSiteAuth\.xml)$", re.I)
+_VERIFY_META = re.compile(rb"<meta\b[^>]*\bname\s*=\s*[\"'](google-site-verification|yandex-verification)[\"']", re.I)
+
+
+def _site_roots(files, subdirs, host):
+    """{префикс корня сайта («», «site/», «mir-auto.kz/site/»): домен} — корень там, где лежит главная index.html."""
+    out = {}
+    for p in files:
+        if not p.endswith("index.html"):
+            continue
+        v = split_root(p, subdirs)
+        if v and _page_url(v[1]) == "/":
+            out[p[:-len("index.html")]] = v[0] or host
+    return out
+
+
+def _verify_ok(name, data):
+    if name.lower().startswith("google"):
+        return b"google-site-verification" in data
+    if name.lower().startswith("yandex_"):
+        return b"Verification" in data
+    return b"<users>" in data or b"<user>" in data
+
+
+def verify_check(old, new, subdirs, host=""):
+    """-> (проблемы [(путь, сайт, адрес, что случилось)], заметки) — пропажа файлов и мета-тегов подтверждения прав
+    («было → стало»)."""
+    roots = _site_roots(old.files(), subdirs, host)
+    if not roots:
+        return [], []
+    oall, nall = old.all_files(), new.all_files()
+    probs, notes = [], []
+    for pre, hst in sorted(roots.items()):
+        for f in sorted(p for p in oall if p.startswith(pre) and _VERIFY_FILE.match(p[len(pre):])):
+            name = f[len(pre):]
+            who = "Google (GSC)" if name.lower().startswith("google") else ("Яндекс.Вебмастер" if name.lower().startswith("yandex") else "Bing")
+            if f not in nall:
+                left = sorted(p[len(pre):] for p in nall if p.startswith(pre) and _VERIFY_FILE.match(p[len(pre):])
+                              and p[len(pre):][:6].lower() == name[:6].lower())
+                if left:       # замена кода: файл того же поисковика есть — не пропажа, но пусть будет видно
+                    notes.append(f"{hst or pre or 'сайт'}: файл подтверждения {name} убран, в сайте {', '.join(left)} — "
+                                 f"проверьте, что в кабинете ({who}) подтверждён он")
+                else:
+                    probs.append((f, hst, "/" + name, f"пропал файл подтверждения прав — слетит доступ: {who}"))
+            elif _verify_ok(name, old.read_any(f) or b"") and not _verify_ok(name, new.read_any(f) or b""):
+                probs.append((f, hst, "/" + name, f"файл подтверждения прав испорчен (в нём больше нет кода): {who}"))
+        o, n = old.read_any(pre + "index.html"), new.read_any(pre + "index.html")
+        if o and n:
+            lost = {x.decode().lower() for x in _VERIFY_META.findall(o)} - {x.decode().lower() for x in _VERIFY_META.findall(n)}
+            if lost:
+                probs.append((pre + "index.html", hst, "/", "с главной пропал мета-тег подтверждения: " + ", ".join(sorted(lost))))
+    return probs, notes
+
+
+def render_verify(probs, allowed, notes=(), md=False):
+    L = [""] + ["⚠ " + n for n in notes]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ подтверждение прав, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if not probs:
+        L.append("ПОДТВЕРЖДЕНИЕ В ПОИСКОВИКАХ НА МЕСТЕ ✅" if not md else "Файлы подтверждения Google/Яндекса на месте.")
+        return "\n".join(L)
+    L.append(f"СЛЕТАЕТ ПОДТВЕРЖДЕНИЕ В ПОИСКОВИКАХ ❌ — {len(probs)}. Не публиковать (Олег 13.12: «сайты всегда видны и подтверждены»): "
+             "вернуть файл через источник сборки (не руками в боевом репо).")
+    for p, hst, url, why in probs[:100]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- услуги из меню и хаба «Услуги» (1.18, Олег 13.12.2026)
+_HUB_TEXT = re.compile(r"(?i)^\W*(?:все\s+|наши\s+)?услуги")
+_HUB_PATH = re.compile(r"(?i)^(?:https?://[^/]+)?/(?:servis|uslugi|services)/?(?:#.*)?$")
+_A_FULL = re.compile(rb"<a\b[^>]*?\bhref\s*=\s*[\"']([^\"']*)[\"'][^>]*>(.*?)</a>", re.I | re.S)
+_HEADER = re.compile(rb"<header\b.*?</header>", re.I | re.S)
+_FOOTER = re.compile(rb"<footer\b.*?</footer>", re.I | re.S)
+_NAV = re.compile(rb"<nav\b.*?</nav>", re.I | re.S)
+
+
+def _menu_links(home):
+    """[(href, подпись)] меню главной: первая <header>; нет её — все <nav> вне подвала."""
+    m = _HEADER.search(home or b"")
+    blocks = [m.group(0)] if m else _NAV.findall(_FOOTER.sub(b"", home or b""))
+    out = []
+    for b in blocks:
+        for a in _A_FULL.finditer(b):
+            txt = html.unescape(re.sub(r"<[^>]+>", " ", a.group(2).decode("utf-8", "replace")))
+            out.append((html.unescape(a.group(1).decode("utf-8", "replace")).strip(), " ".join(txt.split())))
+    return out
+
+
+def _element_by_id(raw, ident):
+    """Кусок разметки элемента с этим id (со всеми вложенными) — раздел главной, на который ведёт «Услуги»."""
+    m = re.search(rb"<([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?\bid\s*=\s*[\"']" + re.escape(ident.encode()) + rb"[\"']", raw or b"")
+    if not m:
+        return b""
+    tag, depth = m.group(1), 0
+    for x in re.finditer(rb"<(/?)" + tag + rb"\b[^>]*?(/?)>", raw[m.start():], re.I):
+        if x.group(2):
+            continue
+        depth += -1 if x.group(1) else 1
+        if depth == 0:
+            return raw[m.start():m.start() + x.end()]
+    return raw[m.start():]
+
+
+def _root_pages(files, pre):
+    """{адрес страницы: путь файла} внутри корня pre."""
+    out = {}
+    for p in files:
+        if p.startswith(pre) and p.endswith((".html", ".htm")):
+            out.setdefault(_page_url("/" + p[len(pre):]), p)
+    return out
+
+
+def _reach(src, pre, hst, pages):
+    """-> (адреса, открывающиеся из меню или хаба «Услуги» в один клик; как называется хаб; меню найдено)."""
+    home = src.read_any(pre + "index.html") or b""
+    menu = _menu_links(home)
+    got, hubs = set(), []
+    for href, text in menu:
+        targets = _link_targets(b'<a href="%s">' % href.replace('"', "%22").encode(), "/", hst)
+        got |= targets
+        if not (_HUB_TEXT.match(text) or _HUB_PATH.match(href)):
+            continue
+        anchor = href.split("#", 1)[1] if "#" in href else ""
+        url = next(iter(targets), "/" if anchor else "")
+        if url == "/" and anchor:
+            part = _element_by_id(home, anchor)
+            if part:
+                got |= _link_targets(part, "/", hst)
+                hubs.append("раздел главной #" + anchor)
+        elif url and url != "/" and url in pages:
+            body = _FOOTER.sub(b"", _HEADER.sub(b"", src.read(pages[url])))
+            got |= _link_targets(body, url, hst) | {url}
+            hubs.append(url)
+    return got, ", ".join(hubs), bool(menu)
+
+
+def _sitemap_urls(src, pre, pages):
+    """Адреса страниц корня, что есть в sitemap.xml (и во вложенных картах, если это список карт)."""
+    def locs(path):
+        return [html.unescape(x.decode("utf-8", "replace")) for x in re.findall(rb"<loc>\s*([^<\s]+)", src.read_any(pre + path) or b"")]
+
+    def rel(u):
+        return re.sub(r"^https?://[^/]+/?", "", u).split("?")[0].split("#")[0]
+
+    got = locs("sitemap.xml")
+    if got and all(u.endswith(".xml") for u in got[:3]):
+        got = [u for child in got for u in locs(rel(child))]
+    out = set()
+    for u in got:
+        url = _page_url("/" + (rel(u).strip("/") + "/index.html").lstrip("/"))
+        if url not in pages:
+            url = _page_url("/" + rel(u))
+        if url in pages:
+            out.add(url)
+    return out
+
+
+def reach_check(old, new, subdirs, host=""):
+    """-> (новые недостижимые [(путь, сайт, адрес, что)], давние [(путь, сайт, адрес)], заметки)."""
+    ofiles, nfiles = old.files(), new.files()
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = {p for p in nfiles if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)}
+    changed |= {p for p in ofiles if p not in nfiles}
+    red, longtime, notes = [], [], []
+    for pre, hst in sorted(_site_roots(nfiles, subdirs, host).items()):
+        if not any(p.startswith(pre) for p in changed):
+            continue
+        npages = _root_pages(nfiles, pre)
+        listed = _sitemap_urls(new, pre, npages)
+        cand = [u for u in listed if u != "/"]
+        if len(npages) > ORPHAN_FULL_MAX:
+            cand = [u for u in cand if npages[u] not in ofiles]
+        new.prefetch([npages[u] for u in cand])
+        svc = [u for u in cand if _service_page(u, new.read(npages[u]))]
+        if not svc:
+            continue
+        got, hub, has_menu = _reach(new, pre, hst, npages)
+        if not has_menu:
+            notes.append(f"{hst or pre or 'сайт'}: меню на главной не найдено — услуги из меню и хаба не проверены")
+            continue
+        miss = sorted(u for u in svc if u not in got)
+        if not miss:
+            continue
+        opages = _root_pages(ofiles, pre)
+        olisted = _sitemap_urls(old, pre, opages) if opages else set()
+        ogot = _reach(old, pre, hst, opages)[0] if pre + "index.html" in ofiles else set()
+        where = "хаб «Услуги»: " + hub if hub else "хаба «Услуги» в меню нет"
+        for u in miss:
+            p = npages[u]
+            if p not in ofiles:
+                red.append((p, hst, u, f"новая страница услуги — нет ни в меню, ни в хабе ({where})"))
+            elif u in ogot:
+                red.append((p, hst, u, f"в этой выкладке пропала из меню и хаба ({where})"))
+            elif u not in olisted or _closed(old.read(p)):
+                red.append((p, hst, u, f"страница открыта для поиска в этой выкладке, а в меню и хабе её нет ({where})"))
+            else:
+                longtime.append((p, hst, u))
+    return red, longtime, notes
+
+
+def render_reach(probs, allowed, longtime, notes, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ услуга вне меню, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    for n in notes:
+        L.append("⚠ " + n)
+    if longtime:
+        L.append(f"⚠ давно не открываются из меню и хаба «Услуги» — {len(longtime)} (выкладку не держат; добавить в хаб или меню):")
+        for p, hst, url in longtime[:100]:
+            L.append(("- " if md else "  ") + f"{(hst + url) if hst else url}  [{p}]")
+    if not probs:
+        L.append("НОВЫХ УСЛУГ ВНЕ МЕНЮ И ХАБА НЕТ ✅" if not md else "Новых услуг вне меню и хаба нет.")
+        return "\n".join(L)
+    L.append(f"УСЛУГА НЕ ОТКРЫВАЕТСЯ ИЗ МЕНЮ И ХАБА ❌ — {len(probs)}. Не публиковать (Олег 13.12: «как на эталоне»): "
+             "добавить карточку в хаб «Услуги» или пункт меню.")
     for p, hst, url, why in probs[:200]:
         L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
     return "\n".join(L)
@@ -2535,6 +2812,18 @@ def main(argv=None):
         keys = page_keys(p, hst, url)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
+    vrf, vrf_ok = [], []
+    vrf_all, vrf_notes = verify_check(old, new, subdirs, args.host)
+    for p, hst, url, why in vrf_all:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (vrf_ok.append((p, hst, url, why, ok)) if ok else vrf.append((p, hst, url, why)))
+    rch, rch_ok = [], []
+    rch_red, rch_long, rch_notes = reach_check(old, new, subdirs, args.host)
+    for p, hst, url, why in rch_red:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        (rch_ok.append((p, hst, url, why, ok)) if ok else rch.append((p, hst, url, why)))
     nwi_res = newidx_check(old, new, subdirs, args.host)
     dup_red, dup_yellow, dup_notes = dup_check(old, new, subdirs, args.host)
     dup, dup_ok = [], []
@@ -2551,7 +2840,7 @@ def main(argv=None):
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
-            + render_ready(rdy_rows, rdy_ok))
+            + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -2567,14 +2856,16 @@ def main(argv=None):
                   + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True)
                   + render_float(flt, flt_ok, flt_note, flt_n, md=True)
                   + render_dups(dup if ml > 2 else dup[:40], dup_ok, dup_yellow, dup_notes, md=True)
-                  + render_ready(rdy_rows, rdy_ok, md=True))
+                  + render_ready(rdy_rows, rdy_ok, md=True)
+                  + render_verify(vrf, vrf_ok, vrf_notes, md=True)
+                  + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
