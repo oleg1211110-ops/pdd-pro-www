@@ -158,7 +158,7 @@ docs/text-loss-ok.txt (как у прочих проверок, только п�
 услуга < 1 500 слов или FAQ < 10; изменённая услуга была ≥ 1 500 слов и стала меньше; FAQ был ≥ 10 и стал меньше. Явный переспам у услуги
 (новый, не было на прежней версии): главный запрос (из title, до телефона) в ≥ 80 % H2 при H2 ≥ 4, «запросный» список через запятую, скрытый
 текст ≥ 30 слов (display:none / font-size:0 / вынос за экран вне меню, вкладок, ответов). ⚠ (не держит): давние услуги ниже стандарта — список
-(Олег не развивает вскрытие, AdBlue, снятие ограничения — помечены); топ-спрос (ЭБУ, диагностика, автоэлектрик) < 2 500; марка ниже черновика
+(Олег не развивает AdBlue, снятие ограничения и — только на эталоне — вскрытие; помечены, 1.21.1: на mir-auto вскрытие — свой мастер); топ-спрос (ЭБУ, диагностика, автоэлектрик) < 2 500; марка ниже черновика
 800 слов / FAQ 6; переспам по признакам (запрос в ≥ 50 % H2, > 6 раз или чаще 1 на 250 слов, дважды рядом, в alt, title/H1, блоки городов,
 один анкор > 3 раз или подряд, «подробнее/здесь»); у марок, статей, кодов, студии, языковых версий — всё только ⚠. Потолка слов нет
 (Олег 14.12). Межсайтовая похожесть: изменённая/новая страница > 50 % 5-словных шинглов (как 1.16) со страницей ДРУГОГО нашего сайта — ⚠;
@@ -187,7 +187,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.21"
+VERSION = "1.21.1"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -2762,7 +2762,14 @@ _STD_TOP = re.compile(r"^(?:remont-avtokompyutera|remont-ebu(?:-almaty|-astana)?
 # не развиваем спецом, но не прятать») — ниже стандарта не в очередь доводки, только пометка
 # страница марки с title по формуле услуги (mir-auto: «Автоэлектрик BMW Астана +7… Макс») — по адресу /avtoelektrik-<марка>[-город]
 _STD_BRAND_SLUG = re.compile(r"^avtoelektrik-(?!(?:astana|almaty|po-|gruzov|na-|vyezd|24|kruglosut|legkov))[a-z0-9]+(?:-(?:astana|almaty))?$")
-_STD_NO_GROW = re.compile(r"(?:^|[/-])(?:vskrytie|adblue|ogranicheniya-skorosti)(?:[/-]|$)")
+_STD_NO_GROW = re.compile(r"(?:^|[/-])(?:adblue|ogranicheniya-skorosti)(?:[/-]|$)")
+_STD_NO_GROW_ETALON = re.compile(r"(?:^|[/-])vskrytie(?:[/-]|$)")     # вскрытие не развиваем только у Олега (на mir-auto — свой мастер)
+
+
+def _std_no_grow(hst, url, repo=""):
+    if _STD_NO_GROW.search(url):
+        return True
+    return bool(_STD_NO_GROW_ETALON.search(url)) and (hst or REPO_SITE.get(repo, "")) in ("", "avtoelektrik-pro.kz")
 _STD_HID_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0+(?:\.0+)?(?:px|pt|em|rem|%)?\s*(?:;|!|$)|"
                             r"font-size\s*:\s*1px|text-indent\s*:\s*-\d{3,}|(?:left|top)\s*:\s*-\d{4,}px", re.I)
 # классы интерактивных блоков (меню, вкладки, ответы FAQ, окна, помощник, «ещё»), которые прячут и показывают скриптом, — не скрытый текст
@@ -3182,7 +3189,7 @@ def std_check(old, new, subdirs, host="", repo=""):
                 if kind == "услуга":
                     m = std_metrics(raw)
                     if m["words"] < STD_MIN_WORDS or m["faq"] < STD_FAQ_MIN:
-                        res["low"].append((p, hst, url, m["words"], m["faq"], bool(_STD_NO_GROW.search(url))))
+                        res["low"].append((p, hst, url, m["words"], m["faq"], _std_no_grow(hst, url, repo)))
                 continue
             targets.append((p, pre, hst, url, kind))
             m = std_metrics(raw)
