@@ -176,6 +176,13 @@ telephone или видимый текст <main> несут номер ДРУГ
 docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
 домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
 источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
+Версия 1.22.2 (14.12.2026, «Главная»): (а) относительные ссылки со страниц-файлов (/kody/p0a80/en.html) считаются от самого файла —
+раньше база была «…/en.html/», и у en/kk «0 ссылок с открытых страниц» (порог готовности 1.16, сироты, достижимость); нашла сессия
+gibridy-research. (б) Ссылка на несуществующий якорь: href="#id" или "/страница#id", а на целевой странице нет id (или <a name>) —
+красный, если такого битого якоря не было на прежней версии страницы-источника (давний — ⚠). Источники — все страницы сайта (в корне
+> 3000 страниц, help, — только новые и изменённые). Не проверяются «#», «#top», маршруты «#!…»/«#/…», «#:~:text=», якоря со «=»,
+ссылки внутри <script>, цели-оболочки приложения (нет <main>, свой скрипт: главная help). Исключение — только строка
+`якорь: <адрес страницы-источника> | <дата> | слово Олега: …` (обычная строка страницы битый якорь не прощает).
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -199,7 +206,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22.1"
+VERSION = "1.22.2"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -609,7 +616,7 @@ def _ok_bind(key, owner):
     """Ключ строки -> «[префикс]<сайт>::<адрес>» или None (строка без домена в общем файле: не к чему привязать)."""
     global _OK_PREFIXES
     if _OK_PREFIXES is None:
-        _OK_PREFIXES = [norm_key(x) for x in (READY_PREFIX, STD_PREFIX, PHONE_PREFIX)]
+        _OK_PREFIXES = [norm_key(x) for x in (READY_PREFIX, STD_PREFIX, PHONE_PREFIX, ANCHOR_PREFIX)]
     if key.startswith(norm_key(NEW_OK_PREFIX)):        # лимит-новых: <сайт> — сайт и так назван в строке
         return key
     pref = next((x for x in _OK_PREFIXES if key.startswith(x)), "")
@@ -1445,7 +1452,9 @@ def _page_url(rest):
 def _link_targets(raw, page_url, host):
     from urllib.parse import urljoin, urlparse
     out = set()
-    base = "https://x" + (page_url.rstrip("/") + "/")
+    # 1.22.2: адрес файла (/kody/p0a80/en.html) — база сам файл, не «…/en.html/»: иначе «../p3000/en.html» уходил в /kody/p0a80/p3000/…
+    # и у страниц en/kk было «0 ссылок» (help: 11 840 ссылок «в никуда» на 400 страницах en/kk; нашла сессия gibridy-research, 14.12)
+    base = "https://x" + (page_url if re.search(r"(?i)\.html?$", page_url) else page_url.rstrip("/") + "/")
     for m in _A_ANY.finditer(raw or b""):
         h = html.unescape(m.group(1).decode("utf-8", "replace")).strip()
         if not h or re.match(r"(?i)^(?:#|mailto:|tel:|javascript:|data:|sms:|whatsapp:)", h):
@@ -3751,6 +3760,151 @@ def phone_reg_build(src_spec, out_path):
     return len(merged), len(sites)
 
 
+# ---------------------------------------------------------------- ссылка на несуществующий якорь (1.22.2, «Главная» 14.12)
+# href="#id" или "/страница#id": на целевой странице нет элемента с таким id (или <a name>) — пункт меню / кнопка «в никуда».
+# 14.12 так были сломаны «Направления» на такси (/#napravleniya), «Что с коробкой?» на АКПП Алматы (/#simptomy) и «Подобрать вышку»
+# на автовышках (/#podbor) — гейт их не видел. Красный — битый якорь, которого не было на прежней версии страницы-источника; давний — ⚠.
+# Не проверяются: «#», «#top», «#!…»/«#/…» (маршруты скриптов), «#:~:text=», якоря со «=»; ссылки на другие сайты и на несуществующие
+# страницы (это — проверка ссылок), ссылки внутри <script> (вкладки приложения), цели-оболочки приложения (нет <main>, свой скрипт —
+# главная help: экраны рисует зашифрованный app.js). id, вписанные в скрипты страницы (id="…" в строке JS), считаются существующими.
+ANCHOR_PREFIX = "якорь:"   # исключение — только строкой с этим словом: старые бессрочные строки страницы битый якорь не прощают
+ANCHOR_FULL_MAX = 3000       # в корне больше страниц (help) — источники только новые и изменённые
+_ANCHOR_IDS = re.compile(rb"""(?:\bid|<a\b[^>]*?\bname)\s*=\s*\\?["']([^"'\\<>]+)\\?["']""", re.I)
+_ANCHOR_JS_ID = re.compile(rb"""\.id\s*=\s*["']([^"'\\<>]+)["']""")
+_ANCHOR_SCRIPT = re.compile(rb"<script\b[^>]*>.*?</script\s*>", re.I | re.S)   # ссылки, собранные скриптом (вкладки /app: #zayavka), — не якоря
+
+
+def _anchor_skip(frag):
+    return (not frag or frag.lower() == "top" or frag[0] in "!/" or frag.startswith(":~:") or "=" in frag)
+
+
+def _anchor_links(raw, page_url, host):
+    """-> [(адрес цели, якорь, href)] для внутренних ссылок с якорем (адрес цели — как у _link_targets)."""
+    from urllib.parse import urljoin, urlparse, unquote
+    out = []
+    base = "https://x" + (page_url if re.search(r"(?i)\.html?$", page_url) else page_url.rstrip("/") + "/")
+    for m in _A_ANY.finditer(_ANCHOR_SCRIPT.sub(b" ", raw or b"")):
+        h0 = html.unescape(m.group(1).decode("utf-8", "replace")).strip()
+        if "#" not in h0 or re.match(r"(?i)^(?:mailto:|tel:|javascript:|data:|sms:|whatsapp:)", h0):
+            continue
+        h, frag = h0.split("#", 1)
+        frag = unquote(frag).strip()
+        if _anchor_skip(frag):
+            continue
+        if not h:
+            out.append((page_url, frag, h0))
+            continue
+        if re.match(r"(?i)^(?:https?:)?//", h):
+            hh = re.sub(r"(?i)^(?:https?:)?//(?:www\.)?", "", h)
+            if not host or not (hh.lower() == host.lower() or hh.lower().startswith(host.lower() + "/")):
+                continue
+            h = "/" + hh[len(host):].lstrip("/")
+        if re.match(r"(?i)^[a-z][a-z0-9+.-]*:", h):
+            continue
+        path = urlparse(urljoin(base, h)).path
+        path = re.sub(r"/index\.html?$", "/", path).strip("/")
+        out.append(("/" + path if path else "/", frag, h0))
+    return out
+
+
+_ANCHOR_SHELL = re.compile(rb"""<script\b[^>]*\bsrc\s*=\s*["']/(?!/)""", re.I)
+
+
+def anchor_ids(raw):
+    """id и <a name> страницы; None — страница-оболочка приложения (нет <main>, свой скрипт рисует экран: главная help) — не проверяем."""
+    from urllib.parse import unquote
+    if not re.search(rb"<main\b", raw or b"", re.I) and _ANCHOR_SHELL.search(raw or b""):
+        return None
+    ids = {html.unescape(x.decode("utf-8", "replace")).strip() for x in _ANCHOR_IDS.findall(raw or b"")}
+    ids |= {x.decode("utf-8", "replace").strip() for x in _ANCHOR_JS_ID.findall(raw or b"")}
+    return ids | {unquote(x) for x in ids}
+
+
+def _anchor_broken(src, pages_by_url, p, url, hst, cache):
+    """Битые якоря страницы p: {href: что}."""
+    out = {}
+    links = _anchor_links(src.read(p), url, hst)
+    for tgt, frag, href in links:
+        tp = pages_by_url.get(tgt)
+        if tp is None:
+            continue                      # нет такой страницы — не про якорь
+        if tp not in cache:
+            cache[tp] = anchor_ids(src.read(tp))
+        if cache[tp] is not None and frag not in cache[tp]:
+            out[href] = (f"«{href}» — на {'этой же странице' if tp == p else tgt} нет id «{frag}»")
+    return out
+
+
+def anchor_check(old, new, subdirs, host=""):
+    """-> dict(red=[(путь, сайт, адрес, что)], old=[…давние…], notes=[], checked=N)."""
+    res = dict(red=[], old=[], notes=[], checked=0)
+    ofiles, nfiles = old.files(), new.files()
+    npg, opg = _site_pages(nfiles, subdirs, host), _site_pages(ofiles, subdirs, host)
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = {p for p in npg if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)}
+    if not changed:
+        return res
+    roots = sorted({npg[p][0] for p in changed})
+    ncache, ocache = {}, {}
+    for pre in roots:
+        nroot = {p: v for p, v in npg.items() if v[0] == pre}
+        oroot = {p: v for p, v in opg.items() if v[0] == pre}
+        big = len(nroot) > ANCHOR_FULL_MAX
+        srcs = sorted(p for p in nroot if p in changed) if big else sorted(nroot)
+        if big:
+            res["notes"].append(f"{nroot[srcs[0]][1] or pre.strip('/') or 'сайт'}: {len(nroot)} страниц — якоря проверяются только "
+                                f"со страниц новых и изменённых (ссылки на убранный id со старых страниц не видны)")
+        nby = {v[2]: p for p, v in nroot.items()}
+        oby = {v[2]: p for p, v in oroot.items()}
+        new.prefetch(list(nroot) if not big else srcs)
+        ofetched = False
+        for p in srcs:
+            _pre, hst, url = nroot[p]
+            bad = _anchor_broken(new, nby, p, url, hst, ncache)
+            res["checked"] += 1
+            if not bad:
+                continue
+            was = {}
+            if p in oroot:
+                if not ofetched:
+                    old.prefetch(list(oroot))
+                    ofetched = True
+                was = _anchor_broken(old, oby, p, oroot[p][2], hst, ocache)
+            for href, why in sorted(bad.items()):
+                (res["old"] if href in was else res["red"]).append((p, hst, url, why))
+    return res
+
+
+def render_anchors(res, allowed, md=False):
+    L = [""]
+    a = lambda h, u: (h + u) if h else u
+    li = "- " if md else "  "
+    for x in res["notes"]:
+        L.append("⚠ " + x)
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ якорь, разрешено словом Олега: {a(hst, url)} — {why} — {ok}")
+    if res["old"]:
+        L.append(f"⚠ давние ссылки на несуществующий якорь (были и на прежней версии; выкладку не держат, починить): {len(res['old'])}")
+        for p, hst, url, why in res["old"][:40]:
+            L.append(li + f"{a(hst, url)} — {why}")
+        if len(res["old"]) > 40:
+            L.append(f"  … и ещё {len(res['old']) - 40}")
+    if not res["red"]:
+        if res["checked"]:
+            L.append("ЯКОРЕЙ В НИКУДА НЕТ ✅" if not md else "Якорей в никуда нет.")
+        return "\n".join(L)
+    L.append(f"ССЫЛКА НА НЕСУЩЕСТВУЮЩИЙ ЯКОРЬ ❌ — {len(res['red'])}. Не публиковать: пункт меню / кнопка ведёт «в никуда» "
+             f"(14.12: такси /#napravleniya, АКПП Алматы /#simptomy, автовышки /#podbor). Вернуть id блоку или поправить ссылку. Исключение — только «якорь: <адрес> | дата | слово Олега».")
+    for p, hst, url, why in res["red"][:200]:
+        L.append(li + f"{a(hst, url)} — {why}  [{p}]")
+    if len(res["red"]) > 200:
+        L.append(f"  … и ещё {len(res['red']) - 200}")
+    return "\n".join(L)
+
+
 def dups_report(src_spec, subdirs, host, out_path):
     """Полный список групп дублей title/description (для ручного разбора): --dups-report файл --new <источник>."""
     new = make_source(src_spec)
@@ -4028,6 +4182,15 @@ def main(argv=None):
     phn_res = phone_check(old, new, subdirs, args.host, _repo_name(args))
     phn_ok = phone_apply_ok(phn_res, entries)
     phn = phn_res["red"]
+    anc_res = anchor_check(old, new, subdirs, args.host)
+    anc_pref = norm_key(ANCHOR_PREFIX)
+    anc_ok, keep = [], []
+    for p, hst, url, why in anc_res["red"]:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(anc_pref) and e[0][len(anc_pref):].strip("/ ") in keys), None)
+        (anc_ok.append((p, hst, url, why, ok)) if ok else keep.append((p, hst, url, why)))
+    anc_res["red"] = keep
+    anc = anc_res["red"]
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
@@ -4035,7 +4198,7 @@ def main(argv=None):
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
             + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes)
-            + render_std(std_res, std_ok) + render_phones(phn_res, phn_ok))
+            + render_std(std_res, std_ok) + render_phones(phn_res, phn_ok) + render_anchors(anc_res, anc_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -4055,14 +4218,15 @@ def main(argv=None):
                   + render_verify(vrf, vrf_ok, vrf_notes, md=True)
                   + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True)
                   + render_std(std_res, std_ok, md=True)
-                  + render_phones(phn_res, phn_ok, md=True))
+                  + render_phones(phn_res, phn_ok, md=True)
+                  + render_anchors(anc_res, anc_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
