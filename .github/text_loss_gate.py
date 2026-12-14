@@ -44,6 +44,9 @@
 (width/height); пропали WebP-версии; пропали ссылки; страница ссылается на удалённый файл; из файла переадресаций
 (redirects*.conf) пропал переход 301 → код 1. Тоже только «было → стало»; исключения — тот же файл, по слову Олега.
 
+help (1.20, 14.12.2026): открыто только то, что в tools/help_index_allow.txt (Олег 11.12 — чистка до 760). Стала noindex
+страница вне списка — разрешено; закрылась страница из списка или открылась страница вне списка → код 1.
+
 Новые страницы в индексе (1.12, 10.12.2026, Олег: «учитывая как мы немножко облажались help нужно этот момент дальше не
 допускать то есть не выпускать страницы 10.000 экземплярами делать постепенно чтобы не навредить»; 02.11 на help разом вышли
 ~7 700 шаблонных страниц кодов, 7–9.11 Google выкинул поддомен: 1 925 → 373 страниц в индексе): за ОДНУ выкладку на сайт — не больше
@@ -130,6 +133,12 @@ google-site-verification / yandex-verification → код 1. Только «бы
 по якорю /#uslugi; ссылки шапки и подвала хаба не считаются). Красный — НОВАЯ недостижимая: новая страница, страница, открытая
 для поиска в этой выкладке, или потерявшая место в меню и хабе. Давние — ⚠ списком, выкладку не держат. Сайт > 3000 страниц
 (help) — только новые. Меню не найдено — ⚠ «не проверено». Исключения — тот же файл, по слову Олега.
+Переход 301 → 404 (1.19, 14.12.2026; правило Олега 13.12 «закрываем страницу насовсем — всегда 301 на нужную», план пн 14.12 п. 6;
+повод: /tpost/f3lamu0hj1-kompyuternaya-diagnostika-sitrak → 301 → 404, найдено 12.12): каждое точное правило
+`location = /откуда { return 301 /куда; }` из файла переадресаций (с цепочкой точных правил до 5 шагов) должно вести на страницу или
+файл этого же сайта. Красный — НОВОЕ: правило появилось или его цель пропала в этой выкладке (склеили, удалили, переименовали
+страницу, а 301 на неё остались). Давние — ⚠ списком, выкладку не держат. Регулярки ($1) и внешние адреса не проверяются.
+Исключение — запись со старым адресом в docs/text-loss-ok.txt, только по слову Олега.
 Дубли title и description (1.16, 12.12.2026, Олег, регламент SEO; Яндекс.Вебмастер показал дубли): среди страниц, открытых для поиска
 (нет noindex, не заглушка-редирект, не canonical на другую страницу), группы с одинаковым <title> и одинаковым <meta description> (после
 нормализации пробелов; пустые не считаются). Красный — НОВЫЙ дубль: новая группа или страница, добавленная в группу в этой выкладке (в т. ч.
@@ -142,6 +151,19 @@ docs/text-loss-ok.txt (как у прочих проверок, только п�
 «(корень)»; язык ru/kk/en отдельно; соседи — все страницы раздела в «стало», в разделе > 300 — выборка 300 + открываемые): > 60 % → красный
 «похожа на шаблон». (б) ≥ 3 ссылок на страницу из текста других открытых страниц сайта (nav/header/footer не считаются; если в сборке их
 нет — считаются все ссылки): меньше → красный. Исключение — строка `готовность: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
+Стандарт текста страниц (1.21, 14.12.2026, Олег: «каждая страница должна быть максимально индивидуальной… перед выкладкой это
+проверяется ключевые слова чтобы входили в нужном количестве среднее количество текста нужно просчитать»; стандарт услуги — «Да так»):
+слова — видимый текст <main> без script/style/svg (через пробел, как в отчёте потерь); FAQ — блоки <details class="q">. Услуга = "@type":"Service",
+не статья, не главная, не /app, не хаб/контакты/«об Олеге», не марка (title « — модели»), ru. Красный: НОВАЯ (или открытая из noindex)
+услуга < 1 500 слов или FAQ < 10; изменённая услуга была ≥ 1 500 слов и стала меньше; FAQ был ≥ 10 и стал меньше. Явный переспам у услуги
+(новый, не было на прежней версии): главный запрос (из title, до телефона) в ≥ 80 % H2 при H2 ≥ 4, «запросный» список через запятую, скрытый
+текст ≥ 30 слов (display:none / font-size:0 / вынос за экран вне меню, вкладок, ответов). ⚠ (не держит): давние услуги ниже стандарта — список
+(Олег не развивает вскрытие, AdBlue, снятие ограничения — помечены); топ-спрос (ЭБУ, диагностика, автоэлектрик) < 2 500; марка ниже черновика
+800 слов / FAQ 6; переспам по признакам (запрос в ≥ 50 % H2, > 6 раз или чаще 1 на 250 слов, дважды рядом, в alt, title/H1, блоки городов,
+один анкор > 3 раз или подряд, «подробнее/здесь»); у марок, статей, кодов, студии, языковых версий — всё только ⚠. Потолка слов нет
+(Олег 14.12). Межсайтовая похожесть: изменённая/новая страница > 50 % 5-словных шинглов (как 1.16) со страницей ДРУГОГО нашего сайта — ⚠;
+сравнивается с другими сайтами этой выкладки (sites-www) и со слепком cross_sites.sig рядом с инструментом (выборка шинглов; обновить —
+text_loss_gate_sync.py --cross-refresh). Исключение красного — строка `стандарт: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -165,7 +187,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.18"
+VERSION = "1.21"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -697,8 +719,68 @@ def index_check(old, new, subdirs, host=""):
     return probs
 
 
+# ---------------------------------------------------------------- help: открыто только по списку (1.20, Олег 11.12.2026)
+HELP_HOST = "help.avtoelektrik-pro.kz"
+HELP_ALLOW_NAME = "help_index_allow.txt"
+HELP_WHY_CLOSED = "была открыта для поиска — стала noindex"
+HELP_CLEANUP_OK = ("чистка help по списку help_index_allow.txt (слово Олега 11.12: «Нет вопросов нет всё отлично»; "
+                   "план на пн 14.12)")
+_HELP_KEEP = re.compile(r"^/(google[0-9a-f]+|yandex_[0-9a-f]+|404)\.html$")
+
+
+def help_allow(args):
+    """-> (открытые пути, {переехавший путь: адрес}) для выкладки help, иначе None (другой сайт или списка нет).
+    Список — рядом с инструментом (src/tools), для Action в репо сайта — docs/help_index_allow.txt."""
+    repo = _repo_name(args)
+    if REPO_SITE.get(repo) != HELP_HOST and repo != HELP_HOST:
+        return None
+    cands = [os.path.join(os.path.dirname(os.path.abspath(__file__)), HELP_ALLOW_NAME)]
+    cands += [os.path.join(r, "docs", HELP_ALLOW_NAME) for r in _roots(args)]
+    for f in cands:
+        if os.path.isfile(f):
+            allow, moved = set(), {}
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.split("#", 1)[0].strip()
+                    if line.startswith("301 "):
+                        src, _, dst = line[4:].partition("->")
+                        moved[src.strip()] = dst.strip()
+                    elif line:
+                        allow.add(line)
+            return allow, moved
+    return None
+
+
+def help_reopen_check(old, new, subdirs, allow, moved, host=""):
+    """Изменённые и новые страницы help, открытые для поиска, которых нет в списке (кто-то вернул мимо лесенки)."""
+    ofiles, nfiles = old.files(), new.files()
+    npaths = {p: split_root(p, subdirs) for p in nfiles}
+    npaths = {p: (v[0] or host, v[1]) for p, v in npaths.items() if v and p.endswith(".html")}
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = [p for p in npaths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+    new.prefetch(changed)
+    probs = []
+    for p in changed:
+        hst, rest = npaths[p]
+        url = url_of(rest)
+        if url in allow or url in moved or _HELP_KEEP.match(url) or not _newidx_page(new.read(p)):
+            continue
+        probs.append((p, hst, url, "открыта для поиска, но нет в списке help (tools/help_index_allow.txt)"))
+    return probs
+
+
 def render_index(idx, allowed, md=False):
     L = [""]
+    many = {}
+    for row in allowed:
+        many[row[4]] = many.get(row[4], 0) + 1
+    for ok, n in many.items():
+        if n > 20 and ok == HELP_CLEANUP_OK:
+            L.append(f"✔ индексация, разрешено словом Олега: страниц {n} — {ok}")
+    allowed = [row for row in allowed if not (row[4] == HELP_CLEANUP_OK and many[row[4]] > 20)]
     for p, hst, url, why, ok in allowed:
         L.append(f"✔ индексация, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
     if not idx:
@@ -2189,6 +2271,61 @@ def _redirect_covered(d, key, newr):
     return any(nk in ("=", "", "^~") and rx.search(np) for nk, np in rules)
 
 
+_EXACT301 = re.compile(r"\blocation\s*=\s*(\S+)\s*\{\s*return\s+30[1278]\s+([^;\s]+)\s*;", re.I)
+
+
+def _site_urls(files, subdirs, d):
+    """Адреса страниц и файлов сайта, к которому относится файл переадресаций из папки d («/x/index.html» → «/x»)."""
+    pre = d + "/" if d else ""
+    out = set()
+    for p in files:
+        if pre and not p.startswith(pre):
+            continue
+        v = split_root(p, subdirs)
+        if not v:
+            continue
+        u = url_of(v[1])
+        out.add(u.rstrip("/") or "/")
+    return out
+
+
+def _redirect_dead(texts, files, subdirs):
+    """1.19 -> {(метка_папки, «/откуда»): «/откуда → … → /куда»} — точные 301, которые через цепочку точных правил
+    (до 5 шагов) ведут на адрес, которого нет среди страниц и файлов сайта (404), или по кругу."""
+    bad = {}
+    for d, lst in texts.items():
+        rules = {}
+        for txt in lst:
+            for line in txt.splitlines():
+                for m in _EXACT301.finditer(line.split("#", 1)[0]):
+                    rules[m.group(1)] = m.group(2)
+        urls = _site_urls(files, subdirs, d) if rules else set()
+        if not urls:
+            continue
+        for s, cur in rules.items():
+            chain, ok = [s], None
+            for _ in range(6):
+                if "$" in cur or not cur.startswith("/") or cur.startswith("//"):
+                    ok = True                      # регулярка или внешний адрес — не проверяем
+                    break
+                p = cur.split("?", 1)[0].split("#", 1)[0]
+                if p in rules:
+                    if p in chain:
+                        chain.append(p + " (по кругу)")
+                        ok = False
+                        break
+                    chain.append(p)
+                    cur = rules[p]
+                    continue
+                ok = (p.rstrip("/") or "/") in urls
+                if not ok:
+                    chain.append(p)
+                break
+            if ok is False:
+                bad[(d, s)] = " → ".join(chain)
+    return bad
+
+
 def assets_check(old, new, subdirs, host=""):
     """-> (проблемы [(путь, сайт, адрес, что случилось, вид)], заметки). Только ухудшения «было → стало»:
     картинок стало меньше; у картинок пропали размеры; пропали WebP; пропали ссылки; страница ссылается на удалённый
@@ -2259,11 +2396,25 @@ def assets_check(old, new, subdirs, host=""):
                 src_url = key.split(" ", 1)[-1]
                 probs.append(((d + "/" if d else "") + "redirects*.conf", host, src_url,
                               f"пропал переход 301 «{key}» — старый адрес начнёт отдавать 404", "redir"))
+        # 1.19: переход 301 ведёт в 404 — красный только новое (правило появилось или его цель пропала в этой выкладке)
+        nb = _redirect_dead(nt, nall, subdirs)
+        ob = _redirect_dead(ot, oall, subdirs)
+        old_long = []
+        for (d, s), how in sorted(nb.items()):
+            if (d, s) in ob:
+                old_long.append(how)
+            else:
+                probs.append(((d + "/" if d else "") + "redirects*.conf", host, s,
+                              f"переход 301 ведёт на несуществующую страницу (404): {how}", "r404"))
+        if old_long:
+            notes.append(f"давние переходы 301 → 404 ({len(old_long)}, выкладку не держат — починить 301 на нужную страницу): "
+                         + "; ".join(old_long[:10]) + (f" … и ещё {len(old_long) - 10}" if len(old_long) > 10 else ""))
     return probs, notes
 
 
 _KIND = {"img": "картинок стало меньше", "dims": "пропали размеры картинок", "webp": "пропали WebP",
-         "links": "пропали ссылки", "dead": "ссылки на удалённые файлы", "redir": "пропали переходы 301"}
+         "links": "пропали ссылки", "dead": "ссылки на удалённые файлы", "redir": "пропали переходы 301",
+         "r404": "переходы 301 ведут в 404"}
 
 
 def render_assets(probs, allowed, notes, md=False):
@@ -2586,6 +2737,601 @@ def ready_apply_ok(rows, entries):
     return allowed
 
 
+# ---------------------------------------------------------------- стандарт текста страниц (1.21, Олег 14.12.2026)
+STD_PREFIX = "стандарт:"
+STD_MIN_WORDS = 1500         # услуга: минимум слов (Олег 14.12: «Да так»)
+STD_NORM = (1800, 3000)      # норма — ориентир для отчёта; потолка нет (Олег 14.12: «если где-то больше текста… не обязательно уменьшать»)
+STD_TOP_WORDS = 2500         # услуги с самым большим спросом (ЭБУ, диагностика, автоэлектрик) — ниже только ⚠
+STD_FAQ_MIN = 10
+STD_BRAND_DRAFT = (800, 6)   # марка: черновик стандарта (reports/Стандарт текста страниц.md) — только ⚠
+STD_FULL_MAX = 3000          # больше страниц в корне (help) — только новые и изменённые
+STD_HIDDEN_MIN = 30          # слов в скрытом блоке (display:none / font-size:0 / вынос за экран) — признак скрытого текста
+STD_CROSS_MAX = 50.0         # % 5-словных шинглов страницы, общих со страницей нашего ДРУГОГО сайта — ⚠
+STD_CROSS_MIN_WORDS = 150    # короче — не сравниваем (заглушки, контакты)
+STD_CROSS_MOD = 16           # выборка шинглов в слепке чужих сайтов: хеш % 16 == 0
+STD_CROSS_FILE = "cross_sites.sig"     # слепок наших сайтов: рядом с инструментом (src/tools, <репо>/.github)
+STD_SHOW = 15                # сколько давних страниц ниже стандарта печатать
+_STD_FAQ = re.compile(rb'<details\b[^>]*\bclass\s*=\s*["\'](?:[^"\']*\s)?q(?:[\s"\'])', re.I)
+# страницы с разметкой Service, которые не страницы услуг: контакты, хабы «Услуги», «об Олеге», работы, районы, цены, отзывы
+_STD_NOT_SERVICE = re.compile(r"^(?:kontakty|contacts?|o-nas|ob-[\w-]+|about[\w-]*|nashi-raboty|raboty|portfolio|rayony|rajony|"
+                              r"servis|uslugi(?:-[\w-]+)?|ceny|prices?|otzyvy|reviews)$")
+# главные услуги с самым большим спросом (Олег 14.12: «ЭБУ, диагностика, автоэлектрик») — по адресу на любом нашем сайте
+_STD_TOP = re.compile(r"^(?:remont-avtokompyutera|remont-ebu(?:-almaty|-astana)?|kompyuternaya-diagnostika-(?:avto-v-almaty|astana)|"
+                      r"avtoelektrik-(?:almaty|astana))$")
+# услуги, которые Олег не развивает (CLAUDE.md проекта: вскрытие — «не продвигать»; AdBlue и снятие ограничения — «не рекламировать,
+# не развиваем спецом, но не прятать») — ниже стандарта не в очередь доводки, только пометка
+# страница марки с title по формуле услуги (mir-auto: «Автоэлектрик BMW Астана +7… Макс») — по адресу /avtoelektrik-<марка>[-город]
+_STD_BRAND_SLUG = re.compile(r"^avtoelektrik-(?!(?:astana|almaty|po-|gruzov|na-|vyezd|24|kruglosut|legkov))[a-z0-9]+(?:-(?:astana|almaty))?$")
+_STD_NO_GROW = re.compile(r"(?:^|[/-])(?:vskrytie|adblue|ogranicheniya-skorosti)(?:[/-]|$)")
+_STD_HID_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0+(?:\.0+)?(?:px|pt|em|rem|%)?\s*(?:;|!|$)|"
+                            r"font-size\s*:\s*1px|text-indent\s*:\s*-\d{3,}|(?:left|top)\s*:\s*-\d{4,}px", re.I)
+# классы интерактивных блоков (меню, вкладки, ответы FAQ, окна, помощник, «ещё»), которые прячут и показывают скриптом, — не скрытый текст
+_STD_HID_OK = re.compile(r"(?i)menu|modal|pop|dialog|tab|acc|faq|toggle|drop|burger|nav|sheet|overlay|toast|cookie|chat|bot|widget|"
+                         r"panel|slide|hint|tip|more|answer|collapse|spoiler|lightbox|gallery|form|mob|desk|js-|step|quiz|result|calc|"
+                         r"player|sr-only|visually-hidden|screen-reader|hide|show|open|expand|lang|search|cart|notice|alert|banner")
+_STD_HID_TAGS = {"details", "dialog", "form", "button", "select", "option", "template", "label", "input", "textarea"}
+_STD_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+_STD_GENERIC_A = re.compile(r"(?i)^(?:подробнее|читать\s+далее|читать\s+полностью|далее|здесь|тут|по\s+ссылке|узнать\s+больше|"
+                            r"click\s+here|read\s+more|here|more)\W*$")
+_STD_PREP = {"в", "во", "на", "по", "для", "с", "со", "и"}
+# города и районы (Google: «блоки текста с городами и регионами» — переспам): 8+ подряд в одном блоке без предложения — ⚠
+_STD_PLACES = re.compile(r"(?i)^(?:алмат\w*|астан\w*|шымкент\w*|караганд\w*|актобе|актау|атырау|павлодар\w*|семе[йя]\w*|костанай\w*|"
+                         r"кокшетау|петропавловск\w*|талдыкорган\w*|тараз\w*|туркестан\w*|кызылорд\w*|уральск\w*|усть-каменогорск\w*|"
+                         r"жезказган\w*|экибастуз\w*|темиртау|конаев\w*|капшагай\w*|каскелен\w*|талгар\w*|есик\w*|жаркент\w*|"
+                         r"алатауск\w*|ауэзовск\w*|бостандыкск\w*|жетысуск\w*|медеуск\w*|наурызбайск\w*|турксибск\w*|алмалинск\w*|"
+                         r"есильск\w*|сарыаркинск\w*|байконурск\w*|нура\w*|мкр\.?|микрорайон\w*|район\w*)$")
+
+
+def _std_tok(s):
+    return [t.replace("ё", "е") for t in _WORD.findall((s or "").casefold())]
+
+
+def _std_tm(a, b):
+    """Слово запроса и слово текста — одно и то же с точностью до окончания («ремонт» — «ремонта», «Астана» — «Астане»)."""
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    n = len(os.path.commonprefix([a, b]))
+    return n >= 4 and n >= min(len(a), len(b)) - 2
+
+
+def _std_hits(toks, q):
+    """Сколько раз запрос q (список слов) стоит в toks целиком: слова подряд, допустим один предлог/союз между ними."""
+    if not q:
+        return 0
+    n, i, hits = len(toks), 0, 0
+    while i < n:
+        if _std_tm(q[0], toks[i]):
+            j, k, skip = i + 1, 1, 0
+            while k < len(q) and j < n:
+                if _std_tm(q[k], toks[j]):
+                    k += 1; j += 1
+                elif skip == 0 and toks[j] in _STD_PREP:
+                    skip = 1; j += 1
+                else:
+                    break
+            if k == len(q):
+                hits += 1
+                i = j
+                continue
+        i += 1
+    return hits
+
+
+def _std_query(title, h1=""):
+    """Главный запрос страницы — из title: до телефона (формула Олега), иначе до « — » / « | »; нет title — из H1."""
+    t = (title or h1 or "").strip()
+    if not t:
+        return []
+    ph = _PHONE.search(t)
+    if ph:
+        t = t[:ph.start()]
+    else:
+        t = re.split(r"\s[—–|¦:]\s|:\s", t)[0]
+    q = _std_tok(t)
+    return q[:6]
+
+
+class _StdParser(HTMLParser):
+    """Основной блок страницы (<main>): строки текста, H2, alt картинок, ссылки с анкорами, скрытые блоки."""
+
+    def __init__(self, skip_tags):
+        super().__init__(convert_charrefs=True)
+        self.skip_tags = skip_tags
+        self.skip = 0
+        self.blocks, self._cur = [], []
+        self.h2, self._h2 = [], None
+        self.alts = []
+        self.links, self._a = [], None
+        self.hidden, self._hid = [], []
+        self._lvl = {}
+        self.kinds = []          # вид каждой строки: «nav» (крошки внутри <main>), «h» (заголовок), «p» (текст)
+        self.nav = self.head = 0
+
+    def _flush(self):
+        if self._cur:
+            s = " ".join("".join(self._cur).split())
+            if s:
+                self.blocks.append(s)
+                self.kinds.append("nav" if self.nav else ("h" if self.head else "p"))
+            self._cur = []
+
+    def _hidden_el(self, tag, a):
+        st = a.get("style") or ""
+        if tag in _STD_HID_TAGS or not st or not _STD_HID_STYLE.search(st):
+            return False
+        ident = (a.get("class") or "") + " " + (a.get("id") or "")
+        return not _STD_HID_OK.search(ident)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "body":
+            self.skip = 0
+        if tag in self.skip_tags:
+            self._flush()
+            self.skip += 1
+            return
+        if self.skip:
+            return
+        a = {k: (v or "") for k, v in attrs}
+        if tag == "img":
+            self.alts.append(a.get("alt", "").strip())
+            return
+        if tag in _STD_VOID:
+            if tag in BLOCK_TAGS:
+                self._flush()
+            return
+        self._lvl[tag] = self._lvl.get(tag, 0) + 1
+        if tag in BLOCK_TAGS or tag == "nav":
+            self._flush()
+        if tag == "nav":
+            self.nav += 1
+        elif tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.head += 1
+        if tag == "h2":
+            self._h2 = []
+        elif tag == "a":
+            self._a = [a.get("href", ""), [], len(self.blocks), bool(self.nav)]
+        if self._hidden_el(tag, a):
+            self._hid.append([tag, self._lvl[tag], []])
+
+    def handle_startendtag(self, tag, attrs):
+        if self.skip or tag in self.skip_tags:
+            return
+        if tag == "img":
+            self.alts.append((dict(attrs).get("alt") or "").strip())
+        elif tag in BLOCK_TAGS:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in self.skip_tags:
+            self._flush()
+            if self.skip:
+                self.skip -= 1
+            return
+        if self.skip or tag in _STD_VOID:
+            return
+        if tag == "h2" and self._h2 is not None:
+            self.h2.append(" ".join("".join(self._h2).split()))
+            self._h2 = None
+        elif tag == "a" and self._a is not None:
+            if not self._a[3]:      # ссылки крошек (nav) в анкорах не считаем
+                self.links.append((self._a[0], " ".join("".join(self._a[1]).split()), self._a[2]))
+            self._a = None
+        if tag in BLOCK_TAGS or tag == "nav":
+            self._flush()
+        if tag == "nav" and self.nav:
+            self.nav -= 1
+        elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self.head:
+            self.head -= 1
+        lv = self._lvl.get(tag, 0)
+        for i in range(len(self._hid) - 1, -1, -1):
+            if self._hid[i][0] == tag and self._hid[i][1] == lv:
+                txt = " ".join("".join(self._hid[i][2]).split())
+                if txt:
+                    self.hidden.append(txt)
+                del self._hid[i:]
+                break
+        if lv:
+            self._lvl[tag] = lv - 1
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        self._cur.append(data)
+        if self._h2 is not None:
+            self._h2.append(data)
+        if self._a is not None:
+            self._a[1].append(data)
+        if self._hid:
+            self._hid[0][2].append(data)
+
+    def close(self):
+        super().close()
+        self._flush()
+
+
+def std_metrics(raw):
+    """Метрики стандарта по основному блоку страницы. Слова — как в отчёте потерь (через пробел), видимый текст <main>
+    без script/style/svg/noscript/template (нет <main> — вся страница без шапки, меню и подвала). FAQ — блоки <details class="q">."""
+    s = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    m = _MAIN.search(s)
+    p = _StdParser({"script", "style", "svg", "noscript", "template"} if m else SKIP_TAGS)
+    try:
+        p.feed(m.group(0) if m else s)
+        p.close()
+    except Exception:
+        p._flush()
+    b = raw if isinstance(raw, bytes) else raw.encode("utf-8")
+    title = _title_of(b) or ""
+    h1, _d = _h1_desc(b)
+    return dict(words=sum(len(x.split()) for x in p.blocks), faq=len(_STD_FAQ.findall(b)), h2=p.h2,
+                blocks=[x for x, k in zip(p.blocks, p.kinds) if k != "nav"],          # без крошек: для признаков переспама
+                pblocks=[x for x, k in zip(p.blocks, p.kinds) if k == "p"],           # только текст (не заголовки): «рядом», списки
+                alts=p.alts, links=p.links, hidden=p.hidden, title=title, h1=h1, q=_std_query(title, h1))
+
+
+def _std_kind(url, raw, hst=""):
+    """Тип страницы для стандарта: «услуга» (Service, не статья, не главная, не /app, не хаб/контакты; ru), «марка» (title « — модели»),
+    «студия» (OneService), «язык» (kk/en версии услуги), «статья», «код» (разбор кода), иначе None. Закрытые (noindex) — None."""
+    if not raw or not _newidx_page(raw) or url in ("/", "") or url.startswith("/app"):
+        return None
+    slug = url.strip("/").rsplit("/", 1)[-1].lower()
+    if _OG_ARTICLE.search(raw):
+        return "статья"
+    if re.search(r"(?:^|/)kody/", url.lower()):
+        return "код"
+    if not _LD_SERVICE.search(raw) or _STD_NOT_SERVICE.match(slug):
+        return None
+    if _brand_form(_title_of(raw) or "") or _STD_BRAND_SLUG.match(slug):
+        return "марка"
+    if _studio_brand(hst, raw):
+        return "студия"
+    if _lang_section(url)[0] in ("kk", "kz", "en"):
+        return "язык"
+    return "услуга"
+
+
+def std_spam(m):
+    """Признаки переспама (reports/Стандарт текста страниц.md, «Потолок переспама»; не голый %). -> [(явный?, вид, что)].
+    Явные (для услуги — красный): запрос в ≥ 80 % H2, «запросный» список, скрытый текст. Остальное — ⚠."""
+    out, q = [], m["q"]
+    if len(q) >= 3 and len(m["h2"]) >= 4:
+        n = sum(1 for h in m["h2"] if _std_hits(_std_tok(h), q))
+        share = n * 100.0 / len(m["h2"])
+        if share >= 80:
+            out.append((True, "h2", f"главный запрос «{' '.join(q)}» в {n} из {len(m['h2'])} подзаголовков H2 ({share:.0f} % ≥ 80 %)"))
+        elif share >= 50:
+            out.append((False, "h2", f"главный запрос «{' '.join(q)}» в {n} из {len(m['h2'])} подзаголовков H2 ({share:.0f} % ≥ 50 %)"))
+    if len(q) >= 2:
+        toks_all = _std_tok(" ".join(m["blocks"]))
+        tot = _std_hits(toks_all, q)
+        if tot > 6 or (m["words"] and tot > m["words"] / 250.0 and tot > 2):
+            out.append((False, "count", f"главный запрос целиком {tot} раз на {m['words']} слов (больше 6 или чаще 1 на 250 слов)"))
+        near = 0
+        for blk in m["pblocks"]:
+            if _std_hits(_std_tok(blk), q) >= 2:
+                near += 1
+        sents = [x for blk in m["pblocks"] for x in re.split(r"(?<=[.!?…])\s+", blk) if x]
+        prev = False
+        for x in sents:
+            cur = _std_hits(_std_tok(x), q) > 0
+            if cur and prev:
+                near += 1
+            prev = cur
+        if near:
+            out.append((False, "near", f"главный запрос целиком дважды рядом (в одном абзаце или в соседних предложениях): {near} раз"))
+        alt_hits = sum(1 for a in m["alts"] if a and _std_hits(_std_tok(a), q))
+        if alt_hits >= 3 or (alt_hits >= 2 and alt_hits * 100.0 / max(1, len(m["alts"])) > 30):
+            out.append((False, "alt", f"главный запрос в alt у {alt_hits} из {len(m['alts'])} картинок"))
+        head = q[:2]
+        for blk in m["pblocks"]:
+            items = [x for x in re.split(r"\s*[,;•·]\s*", blk) if x]
+            if len(items) >= 4 and not re.search(r"[.!?]\s", blk) and sum(1 for x in items if _std_hits(_std_tok(x), head)) >= 4:
+                out.append((True, "list", f"список запросов через запятую, без предложений: «{blk[:120]}»"))
+                break
+        for what, s in (("title", m["title"]), ("H1", m["h1"])):
+            if s and (_std_hits(_std_tok(s), q) >= 2 or len(s.split()) > 12):
+                out.append((False, "head-" + what, f"{what} с запросом дважды или длиннее 12 слов: «{s[:100]}»"))
+    for blk in m["pblocks"]:
+        items = [x.strip() for x in re.split(r"\s*[,;•·]\s*|\s+и\s+", blk) if x.strip()]
+        places = sum(1 for x in items if len(x.split()) <= 3 and _STD_PLACES.match(x.split()[0]))
+        if places >= 8 and not re.search(r"[.!?]\s", blk):
+            out.append((False, "places", f"блок из {places} названий городов/районов подряд: «{blk[:120]}»"))
+            break
+    hw = [h for h in m["hidden"] if len(h.split()) >= STD_HIDDEN_MIN]
+    if hw:
+        out.append((True, "hidden", f"скрытый текст (display:none / font-size:0 / вынос за экран вне меню и ответов): {len(hw)} блок(ов), "
+                          f"«{hw[0][:100]}»"))
+    seen, dup, adj, gen = {}, [], 0, 0
+    last = None
+    for href, txt, bi in m["links"]:
+        t = " ".join(_std_tok(txt))
+        if not t:
+            continue
+        if _STD_GENERIC_A.match(txt.strip()):
+            gen += 1
+        if len(t.split()) >= 2:
+            seen[t] = seen.get(t, 0) + 1
+            if last and last[0] == t and last[1] == bi:
+                adj += 1
+        last = (t, bi)
+    dup = sorted(((n, t) for t, n in seen.items() if n > 3), reverse=True)
+    if dup:
+        out.append((False, "anchor-dup", "один и тот же анкор больше 3 раз: " + ", ".join(f"«{t}» ×{n}" for n, t in dup[:3])))
+    if adj:
+        out.append((False, "anchor-adj", f"один и тот же анкор подряд в одном абзаце: {adj} раз"))
+    if gen:
+        out.append((False, "anchor-gen", f"анкоры без смысла («подробнее», «читать далее», «здесь»): {gen}"))
+    return out
+
+
+def _std_shingles_sampled(sh):
+    out = set()
+    for x in sh:
+        h = int.from_bytes(hashlib.md5(x.encode("utf-8")).digest()[:4], "little")
+        if h % STD_CROSS_MOD == 0:
+            out.add(h)
+    return out
+
+
+def _std_site_label(pre, hst, repo):
+    if hst:
+        return hst
+    return REPO_SITE.get(repo, "") if pre.strip("/") in _FOLDER_KEYS else (pre.strip("/") or REPO_SITE.get(repo, ""))
+
+
+def _std_corpus_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), STD_CROSS_FILE)
+
+
+def std_corpus_load(path=None):
+    """Слепок страниц наших сайтов: [(сайт, адрес, {выборка хешей})] или [] (нет файла)."""
+    import base64
+    import json
+    import struct
+    path = path or _std_corpus_path()
+    if not os.path.isfile(path):
+        return [], ""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception as e:
+        return [], f"слепок {os.path.basename(path)} не читается: {e}"
+    out = []
+    for e in d.get("pages", []):
+        raw = base64.b64decode(e.get("h", ""))
+        out.append((e.get("site", ""), e.get("url", ""), set(struct.unpack("<%dI" % (len(raw) // 4), raw))))
+    return out, d.get("built", "")
+
+
+def std_corpus_build(src_spec, subdirs, host, repo, out_path):
+    """Дописать в слепок (out_path) страницы одного источника: услуги, марки и главные, открытые для поиска, ≥ 150 слов.
+    Записи того же сайта заменяются. Запуск: --cross-build <файл> --new <источник> --subdir … --site <репо>."""
+    import base64
+    import json
+    import struct
+    src = make_source(src_spec)
+    files = src.files()
+    pages = _site_pages(files, subdirs, host)
+    src.prefetch(list(pages))
+    fresh = []
+    for p, (pre, hst, url) in sorted(pages.items()):
+        raw = src.read(p)
+        if not _newidx_page(raw):
+            continue
+        kind = _std_kind(url, raw, hst)
+        if url != "/" and kind not in ("услуга", "марка", "студия", "язык"):
+            continue
+        toks = _main_tokens(raw)
+        if len(toks) < STD_CROSS_MIN_WORDS:
+            continue
+        hs = sorted(_std_shingles_sampled(_shingles(toks)))
+        site = _std_site_label(pre, hst, repo)
+        fresh.append(dict(site=site, url=url, h=base64.b64encode(struct.pack("<%dI" % len(hs), *hs)).decode("ascii")))
+    sites = {e["site"] for e in fresh}
+    old = []
+    if os.path.isfile(out_path):
+        with open(out_path, encoding="utf-8") as fh:
+            old = [e for e in json.load(fh).get("pages", []) if e.get("site") not in sites]
+    allp = sorted(old + fresh, key=lambda e: (e["site"], e["url"]))
+    with open(out_path, "w", encoding="utf-8") as fh:
+        json.dump(dict(v=1, built=time.strftime("%Y-%m-%d"), mod=STD_CROSS_MOD, shingle=READY_SHINGLE,
+                       note="Слепок страниц наших сайтов для межсайтовой похожести (гейт 1.21): выборка 5-словных шинглов <main>, хеш md5[:4] % 16 == 0. "
+                            "Обновить: python tools/text_loss_gate_sync.py --cross-refresh",
+                       pages=allp), fh, ensure_ascii=False, separators=(",", ":"))
+        fh.write("\n")
+    return len(fresh), sorted(sites)
+
+
+def std_check(old, new, subdirs, host="", repo=""):
+    """Стандарт текста страниц (1.21). -> dict(red=[(путь, сайт, адрес, что)], warn=[(путь, сайт, адрес, что)],
+    rows=[метрики новых/изменённых услуг], low=[давние услуги ниже стандарта], cross=[(сайт, адрес, %, похожая)], notes=[])."""
+    ofiles, nfiles = old.files(), new.files()
+    npg, opg = _site_pages(nfiles, subdirs, host), _site_pages(ofiles, subdirs, host)
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = {p for p in npg if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)}
+    res = dict(red=[], warn=[], rows=[], low=[], cross=[], notes=[], checked=0, old_spam=0)
+    if not changed:
+        return res
+    roots = sorted({npg[p][0] for p in changed if npg[p][0] + "index.html" in npg})
+    new.prefetch(sorted(changed))
+    old.prefetch(sorted(p for p in changed if p in ofiles))
+    targets = []      # (путь, корень, сайт, адрес, вид) — изменённые/новые открытые страницы любого вида стандарта
+    for pre in roots:
+        nroot = [p for p, v in npg.items() if v[0] == pre]
+        big = len(nroot) > STD_FULL_MAX
+        cand = [p for p in nroot if p in changed] if big else nroot
+        if big:
+            res["notes"].append(f"{npg[pre + 'index.html'][1] or pre.strip('/') or 'сайт'}: {len(nroot)} страниц (> {STD_FULL_MAX}) — "
+                                f"стандарт проверяется только у новых и изменённых")
+        new.prefetch(cand)
+        for p in sorted(cand):
+            _pre, hst, url = npg[p]
+            raw = new.read(p)
+            kind = _std_kind(url, raw, hst)
+            if kind is None:
+                continue
+            is_ch = p in changed
+            if kind == "услуга":
+                res["checked"] += 1
+            if not is_ch:
+                if kind == "услуга":
+                    m = std_metrics(raw)
+                    if m["words"] < STD_MIN_WORDS or m["faq"] < STD_FAQ_MIN:
+                        res["low"].append((p, hst, url, m["words"], m["faq"], bool(_STD_NO_GROW.search(url))))
+                continue
+            targets.append((p, pre, hst, url, kind))
+            m = std_metrics(raw)
+            oraw = old.read(p) if p in ofiles else None
+            om = std_metrics(oraw) if oraw is not None else None
+            opened = oraw is None or not _newidx_page(oraw)
+            if kind == "услуга":
+                why = []
+                if opened:
+                    if m["words"] < STD_MIN_WORDS:
+                        why.append(f"{'новая' if oraw is None else 'открытая из noindex'} страница услуги: {m['words']} слов < {STD_MIN_WORDS}")
+                    if m["faq"] < STD_FAQ_MIN:
+                        why.append(f"{'новая' if oraw is None else 'открытая из noindex'} страница услуги: вопросов FAQ {m['faq']} < {STD_FAQ_MIN}")
+                else:
+                    if om["words"] >= STD_MIN_WORDS > m["words"]:
+                        why.append(f"слов было {om['words']}, стало {m['words']} — ниже стандарта {STD_MIN_WORDS}")
+                    if om["faq"] >= STD_FAQ_MIN > m["faq"]:
+                        why.append(f"вопросов FAQ было {om['faq']}, стало {m['faq']} — меньше {STD_FAQ_MIN}")
+                for w in why:
+                    res["red"].append((p, hst, url, w))
+                slug = url.strip("/").rsplit("/", 1)[-1].lower()
+                if _STD_TOP.match(slug) and m["words"] < STD_TOP_WORDS:
+                    res["warn"].append((p, hst, url, f"услуга с самым большим спросом: {m['words']} слов < {STD_TOP_WORDS} (норма топа)"))
+                res["rows"].append(dict(p=p, host=hst, url=url, words=m["words"], faq=m["faq"],
+                                        owords=om["words"] if om else None, ofaq=om["faq"] if om else None, opened=opened))
+            elif kind == "марка" and ((opened and (m["words"] < STD_BRAND_DRAFT[0] or m["faq"] < STD_BRAND_DRAFT[1]))
+                                       or (om and (om["words"] >= STD_BRAND_DRAFT[0] > m["words"] or om["faq"] >= STD_BRAND_DRAFT[1] > m["faq"]))):
+                res["warn"].append((p, hst, url, f"марка ниже чернового стандарта ({STD_BRAND_DRAFT[0]} слов, FAQ {STD_BRAND_DRAFT[1]}): "
+                                                 f"слов {m['words']}, FAQ {m['faq']}"))
+            elif kind in ("студия", "язык") and opened and (m["words"] < STD_MIN_WORDS or m["faq"] < STD_FAQ_MIN):
+                res["warn"].append((p, hst, url, f"{'сайт студии' if kind == 'студия' else 'языковая версия'} — стандарт услуги только "
+                                                 f"для сведения: слов {m['words']}, FAQ {m['faq']}"))
+            okeys = {k for _x, k, _w in std_spam(om)} if om else set()
+            for explicit, k, w in std_spam(m):
+                if k in okeys:            # тот же признак был и на прежней версии — не новость, только счётчик
+                    res["old_spam"] += 1
+                elif explicit and kind == "услуга":
+                    res["red"].append((p, hst, url, "переспам: " + w))
+                else:
+                    res["warn"].append((p, hst, url, f"переспам ({kind}): " + w))
+    # межсайтовая похожесть: изменённые/новые страницы против страниц ДРУГИХ наших сайтов (другие корни этой выкладки + слепок)
+    if targets:
+        others = {}
+        corpus, built = std_corpus_load()
+        if not corpus and not built:
+            res["notes"].append(f"межсайтовая похожесть: слепка {STD_CROSS_FILE} нет рядом с инструментом — сравнено только с другими сайтами этой выкладки")
+        elif built and not corpus:
+            res["notes"].append("межсайтовая похожесть: " + built)
+        all_roots = sorted({v[0] for v in npg.values() if v[0] + "index.html" in npg})
+        for p, pre, hst, url, kind in targets:
+            toks = _main_tokens(new.read(p))
+            if len(toks) < STD_CROSS_MIN_WORDS:
+                continue
+            mine = _shingles(toks)
+            if not mine:
+                continue
+            site = _std_site_label(pre, hst, repo)
+            best, bwho = 0.0, ""
+            for r2 in all_roots:
+                if r2 == pre:
+                    continue
+                if r2 not in others:
+                    plist = [q for q, v in npg.items() if v[0] == r2]
+                    new.prefetch(plist)
+                    others[r2] = [(npg[q][1] or r2.strip("/"), npg[q][2], _shingles(_main_tokens(new.read(q)))) for q in plist
+                                  if _newidx_page(new.read(q))]
+                for s2, u2, sh2 in others[r2]:
+                    if not sh2:
+                        continue
+                    c = len(mine & sh2) * 100.0 / len(mine)
+                    if c > best:
+                        best, bwho = c, f"{s2}{u2}"
+            if corpus and site:
+                ms = _std_shingles_sampled(mine)
+                if len(ms) >= 25:          # выборка меньше — оценка шумная (короткие страницы), не сравниваем
+                    local = {x for r2 in all_roots if r2 != pre for x in [_std_site_label(r2, npg[r2 + 'index.html'][1], repo)]}
+                    for s2, u2, hs in corpus:
+                        if s2 == site or s2 in local or not hs:
+                            continue
+                        c = len(ms & hs) * 100.0 / len(ms)
+                        if c > best:
+                            best, bwho = c, f"{s2}{u2} (слепок {built})"
+            if best > STD_CROSS_MAX:
+                res["cross"].append((p, hst, url, best, bwho))
+    return res
+
+
+def std_apply_ok(res, entries):
+    """Исключение красного стандарта: «стандарт: <адрес> | дата | слово Олега: …» -> разрешённые [(путь, сайт, адрес, что, слово)]."""
+    pref = norm_key(STD_PREFIX)
+    allowed, keep = [], []
+    for p, hst, url, why in res["red"]:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(pref) and e[0][len(pref):].strip("/ ") in keys), None)
+        (allowed.append((p, hst, url, why, ok)) if ok else keep.append((p, hst, url, why)))
+    res["red"] = keep
+    return allowed
+
+
+def render_std(res, allowed, md=False):
+    L = [""]
+    a = lambda h, u: (h + u) if h else u
+    li = "- " if md else "  "
+    for x in res["notes"]:
+        L.append("⚠ " + x)
+    if res["rows"] or res["checked"]:
+        L.append(f"Стандарт текста страниц (1.21, Олег 14.12): услуга ≥ {STD_MIN_WORDS} слов (норма {STD_NORM[0]}–{STD_NORM[1]}, "
+                 f"топ-спрос {STD_TOP_WORDS}+; потолка нет), FAQ ≥ {STD_FAQ_MIN} — услуг на изменённых сайтах: {res['checked']}, "
+                 f"новых/изменённых: {len(res['rows'])}")
+    for r in res["rows"]:
+        ok = r["words"] >= STD_MIN_WORDS and r["faq"] >= STD_FAQ_MIN
+        was = "новая" if r["owords"] is None else (f"было {r['owords']} / {r['ofaq']}" + (", открыта из noindex" if r["opened"] else ""))
+        L.append(li + f"{a(r['host'], r['url'])} — слов {r['words']}, FAQ {r['faq']} ({was}) {'✅' if ok else '⚠'}")
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ стандарт, разрешено словом Олега: {a(hst, url)} — {why} — {ok}")
+    if res["low"]:
+        grow = [x for x in res["low"] if not x[5]]
+        L.append(f"⚠ давние страницы услуг ниже стандарта — {len(res['low'])} (выкладку не держат; очередь доводки"
+                 + (f"; из них {len(res['low']) - len(grow)} — услуги, которые Олег не развивает" if len(grow) != len(res["low"]) else "") + "):")
+        for p, hst, url, w, f, nogrow in sorted(res["low"], key=lambda x: (x[5], x[3]))[:STD_SHOW]:
+            L.append(li + f"{a(hst, url)} — слов {w}, FAQ {f}" + (" (не развиваем)" if nogrow else ""))
+        if len(res["low"]) > STD_SHOW:
+            L.append(f"  … и ещё {len(res['low']) - STD_SHOW}")
+    if res["old_spam"]:
+        L.append(f"⚠ давние признаки переспама на изменённых страницах (были и на прежней версии, не показаны): {res['old_spam']}")
+    if res["warn"]:
+        L.append(f"⚠ стандарт — предупреждения ({len(res['warn'])}, выкладку не держат):")
+        for p, hst, url, why in res["warn"][:60]:
+            L.append(li + f"{a(hst, url)} — {why}")
+        if len(res["warn"]) > 60:
+            L.append(f"  … и ещё {len(res['warn']) - 60}")
+    if res["cross"]:
+        L.append(f"⚠ похожа на страницу нашего другого сайта больше {STD_CROSS_MAX:g} % (5-словные шинглы, как 1.16; выкладку не держит — "
+                 f"копия = Google прячет одну из двух): {len(res['cross'])}")
+        for p, hst, url, c, who in res["cross"][:40]:
+            L.append(li + f"{a(hst, url)} — {c:.0f} % с {who}")
+    if not res["red"]:
+        if res["rows"] or res["checked"] or res["warn"]:
+            L.append("СТАНДАРТ ТЕКСТА УСЛУГ ✅" if not md else "Стандарт текста услуг соблюдён.")
+        else:
+            L.append("стандарт текста: новых и изменённых страниц услуг нет" if not md else "Стандарт текста: новых и изменённых страниц услуг нет.")
+        return "\n".join(L)
+    L.append(f"СТАНДАРТ ТЕКСТА СТРАНИЦЫ УСЛУГИ ❌ — {len(res['red'])}. Не публиковать (Олег 14.12 «Да так»: страница услуги — минимум "
+             f"{STD_MIN_WORDS} слов, FAQ ≥ {STD_FAQ_MIN}; явный переспам — нет): дописать полезным (случаи, порядок проверки, FAQ) или показать Олегу.")
+    for p, hst, url, why in res["red"][:200]:
+        L.append(li + f"{a(hst, url)} — {why}  [{p}]")
+    return "\n".join(L)
+
+
 def dups_report(src_spec, subdirs, host, out_path):
     """Полный список групп дублей title/description (для ручного разбора): --dups-report файл --new <источник>."""
     new = make_source(src_spec)
@@ -2732,6 +3478,7 @@ def main(argv=None):
     ap.add_argument("--week-base", default="", help="коммит «состояние неделю назад» для недельного счёта (по умолчанию ищется по git-истории)")
     ap.add_argument("--no-week", action="store_true", help="не считать новые страницы за 7 дней")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
+    ap.add_argument("--cross-build", help="не сравнивать, а дописать в этот файл слепок страниц источника --new для межсайтовой похожести (1.21)")
     ap.add_argument("--dups-report", help="не сравнивать, а записать в этот файл ВСЕ группы дублей title/description источника --new (1.16)")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
@@ -2743,6 +3490,12 @@ def main(argv=None):
             ap.error("--dups-report требует --new")
         res, _ = dups_report(args.new, args.subdir or [""], args.host, args.dups_report)
         print("групп title:", sum(len(g["title"]) for g in res.values()), "групп description:", sum(len(g["description"]) for g in res.values()))
+        return 0
+    if args.cross_build:
+        if not args.new:
+            ap.error("--cross-build требует --new")
+        n, sites = std_corpus_build(args.new, args.subdir or [""], args.host, args.site, args.cross_build)
+        print(f"слепок {args.cross_build}: записано страниц {n}, сайты: {', '.join(sites) or '—'}")
         return 0
     if args.repo:
         if args.old or args.new:
@@ -2770,7 +3523,14 @@ def main(argv=None):
 
     bad = [r for r in rows if r["flagged"]]
     idx, idx_ok = [], []
-    for p, hst, url, why in index_check(old, new, subdirs, args.host):
+    found = index_check(old, new, subdirs, args.host)
+    hlp = help_allow(args)
+    if hlp:
+        found += help_reopen_check(old, new, subdirs, hlp[0], hlp[1], args.host)
+    for p, hst, url, why in found:
+        if hlp and why == HELP_WHY_CLOSED and url not in hlp[0]:     # чистка help: закрывать вне списка разрешено
+            idx_ok.append((p, hst, url, why, HELP_CLEANUP_OK))
+            continue
         keys = page_keys(p, hst, url)
         # 1.6: пропажу счётчика прощает только запись, где слово Олега — про счётчик (иначе, например, «да» на noindex страницы
         # навсегда прикрывало бы и пропажу Метрики/GA4 на ней)
@@ -2834,13 +3594,17 @@ def main(argv=None):
     rdy_rows = ready_check(old, new, subdirs, args.host, nwi_res)
     rdy_ok = ready_apply_ok(rdy_rows, entries)
     rdy = [r for r in rdy_rows if r["why"]]
+    std_res = std_check(old, new, subdirs, args.host, _repo_name(args))
+    std_ok = std_apply_ok(std_res, entries)
+    std = std_res["red"]
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
-            + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes))
+            + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes)
+            + render_std(std_res, std_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -2858,14 +3622,15 @@ def main(argv=None):
                   + render_dups(dup if ml > 2 else dup[:40], dup_ok, dup_yellow, dup_notes, md=True)
                   + render_ready(rdy_rows, rdy_ok, md=True)
                   + render_verify(vrf, vrf_ok, vrf_notes, md=True)
-                  + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True))
+                  + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True)
+                  + render_std(std_res, std_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
