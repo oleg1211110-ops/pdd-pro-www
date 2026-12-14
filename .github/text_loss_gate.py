@@ -176,6 +176,9 @@ telephone или видимый текст <main> несут номер ДРУГ
 docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
 домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
 источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
+Версия 1.22.3 (14.12.2026, «Главная»): ротация новостей — новая новость встаёт первой, самая старая уходит из блоков «свежие
+новости / Ещё по теме»; это не «пропали ссылки», если сама старая новость осталась в сборке и на странице появилась новая (Олег 14.12:
+«новая пришла одну старую убираем у этой сути так и работала новостная схема»). Удалённая новость по-прежнему красная («ссылается на удалённый файл»).
 Версия 1.22.2 (14.12.2026, «Главная»): (а) относительные ссылки со страниц-файлов (/kody/p0a80/en.html) считаются от самого файла —
 раньше база была «…/en.html/», и у en/kk «0 ссылок с открытых страниц» (порог готовности 1.16, сироты, достижимость); нашла сессия
 gibridy-research. (б) Ссылка на несуществующий якорь: href="#id" или "/страница#id", а на целевой странице нет id (или <a name>) —
@@ -206,7 +209,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22.2"
+VERSION = "1.22.3"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -2298,6 +2301,29 @@ def _norm_href(h):
     return h
 
 
+_NEWS_PATH = re.compile(r"^/(novosti-i-rekomendatsii|novosti|news|stati|statyi|blog)/[^/]+$")
+
+
+def _news_rotation(lost, gained, host, nurls):
+    """1.22.3: ссылки из lost, которые ушли по ротации новостей (Олег 14.12: «новая пришла — одну старую убираем»).
+    Ротация = ссылка на новость/статью, сама страница осталась в новой сборке, и на странице появилась ссылка на новую новость."""
+    def path(h):
+        m = re.match(r"^https?://(?:www\.)?([^/]+)(/.*)?$", h, re.I)
+        if m:
+            if host and m.group(1).lower() != host.lower().removeprefix("www."):
+                return ""
+            h = m.group(2) or "/"
+        return h if h.startswith("/") else ""
+    if not any(_NEWS_PATH.match(path(g)) for g in gained):
+        return set()
+    out = set()
+    for x in lost:
+        p = path(x)
+        if p and _NEWS_PATH.match(p) and (host, p.rstrip("/") or "/") in nurls:
+            out.add(x)
+    return out
+
+
 def _links(raw):
     """Все адреса ссылок <a href> страницы (внутренние, внешние, tel:, WhatsApp…), без якорей."""
     out = set()
@@ -2464,6 +2490,8 @@ def assets_check(old, new, subdirs, host=""):
         return files[p] if files[p] is not None else src.token(p)
 
     changed = [p for p in npaths if p in ofiles and tok(old, ofiles, p) != tok(new, nfiles, p)]
+    nurls = {(h, url_of(r).rstrip("/") or "/") for h, r in npaths.values() if re.search(r"(^|/)index\.html?$", r)}
+    rotated = set()
     old.prefetch(changed)
     new.prefetch(changed)
     probs, notes = [], []
@@ -2478,10 +2506,22 @@ def assets_check(old, new, subdirs, host=""):
             probs.append((p, hst, url, f"у картинок пропали размеры (width/height): {od} → {nd}", "dims"))
         if nw < ow:
             probs.append((p, hst, url, f"пропали лёгкие WebP-версии картинок: {ow} → {nw}", "webp"))
-        lost = sorted(_links(oraw) - _links(nraw))
+        olinks, nlinks = _links(oraw), _links(nraw)
+        lost = sorted(olinks - nlinks)
+        if lost:
+            # 1.22.3 (Олег 14.12): ротация новостей — новая новость встала первой, самая старая ушла из блока «свежие».
+            # Не потеря, если: ушла ссылка на новость/статью, сама она осталась в сборке, а на странице появилась новая новость.
+            rot = _news_rotation(lost, nlinks - olinks, hst, nurls)
+            if rot:
+                rotated.update(rot)
+                lost = [x for x in lost if x not in rot]
         if lost:
             show = ", ".join(lost[:5]) + (f" … и ещё {len(lost) - 5}" if len(lost) > 5 else "")
             probs.append((p, hst, url, f"пропали ссылки ({len(lost)}): {show}", "links"))
+
+    if rotated:
+        notes.append(f"ротация новостей (Олег 14.12, не потеря): из блоков «свежие новости» ушли {len(rotated)} старые новости, "
+                     "сами страницы на месте — " + ", ".join(sorted(rotated)[:5]) + (f" … и ещё {len(rotated) - 5}" if len(rotated) > 5 else ""))
 
     # страница ссылается на файл, которого больше нет (удалили картинку/страницу/скрипт, а ссылка осталась)
     oall, nall = old.all_files(), new.all_files()
