@@ -64,8 +64,8 @@ help (1.20, 14.12.2026): открыто только то, что в tools/help_
 следующим коммитом, иначе она разрешила бы и следующие выкладки (как разовые исключения 1.10).
 Лимиты по сайтам, «лесенка» (1.13, 11.12.2026, правило Олега «Новые страницы — только порциями, лесенкой» в CLAUDE.md проекта): вместо одного лимита 20 —
 лимит на каждый сайт. Старт (за выкладку / за 7 дней): avtoelektrik-pro.kz — 20 / 50; help.avtoelektrik-pro.kz — 10 / 10; pdd-pro.kz — 0 / 0
-(пауза с 11.12: Google взял 4 из 146; снять строкой в docs/new-pages-limits.txt, старт после паузы 15); OneService (sites-www) — 20 / 30 (1.22.4, Олег 14.12 «Да сразу»: готовое — сразу, без «по 3»; качество держит порог готовности 1.16); прочие
-сайты sites-www — 10 / 10; неизвестный сайт — 10 / 10. Сайт определяется: sites-www — по папке-домену, остальные — по репо (origin клона,
+(пауза с 11.12: Google взял 4 из 146; снять строкой в docs/new-pages-limits.txt, старт после паузы 15); OneService (sites-www) — 20 / 30 (1.22.4, Олег 14.12 «Да сразу»: готовое — сразу, без «по 3»; качество держит порог готовности 1.16);
+mir-auto.kz — 10 за выкладку, 10 за сутки, 70 за 7 дней (1.22.5, Олег 14.12); прочие сайты sites-www — 10 / 10; неизвестный сайт — 10 / 10. Сайт определяется: sites-www — по папке-домену, остальные — по репо (origin клона,
 GITHUB_REPOSITORY или --site). В отчёте: «лимит для <сайт>: N (источник: встроенный / файл / слово Олега / флаг)».
 Шаг лесенки по данным, без слова Олега — строка в docs/new-pages-limits.txt целевого репо:
     <сайт> | за выкладку N | дата | основание: GSC …
@@ -178,6 +178,12 @@ telephone или видимый текст <main> несут номер ДРУГ
 docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
 домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
 источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
+Версия 1.22.5 (14.12.2026, «Главная»): (а) mir-auto.kz — 10 новых за выкладку, 10 за сутки (окно 24 ч до выкладки, считая её саму;
+сверх — красный), 70 за 7 дней (было 10 / 10). Олег 14.12 ~21:50: «будем выпускать по 10 страниц в день допустим чтобы их сразу
+индексировать если индекса не хватает значит выпускаем меньше чтобы у нас не было выходящих страницы без индексации гугла». Остальные
+сайты sites-www — как были. Шаг лесенки строкой docs/new-pages-limits.txt двигает и суточный лимит. (б) Папка --subdir, где в «стало»
+нет ни одной страницы .html (опечатка: oneservice.kz/site вместо oneservice/site), — красный «папка не найдена или пустая»
+с подсказкой похожей папки; раньше гейт видел 0 страниц и писал зелёный.
 Версия 1.22.3 (14.12.2026, «Главная»): ротация новостей — новая новость встаёт первой, самая старая уходит из блоков «свежие
 новости / Ещё по теме»; это не «пропали ссылки», если сама старая новость осталась в сборке и на странице появилась новая (Олег 14.12:
 «новая пришла одну старую убираем у этой сути так и работала новостная схема»). Удалённая новость по-прежнему красная («ссылается на удалённый файл»).
@@ -211,7 +217,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22.4"
+VERSION = "1.22.5"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -942,7 +948,14 @@ SITE_LIMITS = {
     "pdd-pro.kz": (0, 0, 15, True),
     "oneservice": (20, 30, None, True),                          # OneService (sites-www): Олег 14.12 «Да сразу» — готовое открываем сразу, без «по 3»
                                                                  # (было 3 / 6 — Олег 11.12 «ставь по три за раз»); качество держит порог готовности 1.16
+    "mir-auto.kz": (10, 70, None, True),                         # Мир Авто (1.22.5): Олег 14.12 ~21:50 «будем выпускать по 10 страниц в день… чтобы их
+                                                                 # сразу индексировать если индекса не хватает значит выпускаем меньше» — 10 за выкладку,
+                                                                 # 10 за сутки (SITE_DAY_LIMITS), 70 за 7 дней (было 10 / 10)
 }
+# Суточный лимит новых страниц (1.22.5): окно — 24 часа до выкладки (коммит репо состоянием на «выкладка − 24 ч»), считаются и страницы этой выкладки.
+# Красный — больше лимита (квота GSC «Запросить индексирование» ~10 в день: что не отправили в индексацию — не выпускаем).
+SITE_DAY_LIMITS = {"mir-auto.kz": 10}
+DAY_HOURS = 24
 SITES_WWW_DEFAULT = (10, 10, None, True)                         # остальные сайты мастеров (sites-www, вкл. mir-auto): 10 / 10
 UNKNOWN_LIMIT = (NEW_INDEX_MAX, 10, None, True)                  # неизвестный сайт: 10 / 10
 _META_REFRESH = re.compile(rb"<meta\b[^>]*http-equiv\s*=\s*[\"']?refresh", re.I)
@@ -1094,8 +1107,11 @@ def _repo_name(args):
     return ""
 
 
-def _week_base(old, new, args):
-    """Коммит репо, состоянием на ~7 дней назад (последний не новее выкладки − 7 дней): -> (источник, подпись) или (None, причина)."""
+def _week_base(old, new, args, seconds=WEEK_DAYS * 86400):
+    """Коммит репо, состоянием на ~7 дней назад (последний не новее выкладки − 7 дней): -> (источник, подпись) или (None, причина).
+    seconds — другое окно (1.22.5: сутки); --week-base действует только на 7 дней."""
+    week = seconds == WEEK_DAYS * 86400
+    span = f"{WEEK_DAYS} дней" if week else f"{seconds // 3600} ч"
     if args.no_week:
         return None, "отключена (--no-week)"
     og = old.inner if isinstance(old, SubSource) else old
@@ -1103,19 +1119,23 @@ def _week_base(old, new, args):
     g = og if isinstance(og, GitSource) else (ng if isinstance(ng, GitSource) else None)
     if g is None:
         return None, "нет git-репозитория"
-    if args.week_base:
+    if args.week_base and week:
         r = _git(g.repo, "rev-parse", "--verify", "-q", args.week_base + "^{commit}")
         sha = r.stdout.decode().strip() if r.returncode == 0 else ""
     else:
         ts = _git(g.repo, "show", "-s", "--format=%ct", ng.sha).stdout.decode().strip() if isinstance(ng, GitSource) else ""
-        cut = (int(ts) if ts.isdigit() else int(time.time())) - WEEK_DAYS * 86400
+        cut = (int(ts) if ts.isdigit() else int(time.time())) - seconds
         r = _git(g.repo, "rev-list", "-1", f"--before={cut}", g.sha)
         sha = r.stdout.decode().strip() if r.returncode == 0 else ""
     if not sha:
-        return None, f"в истории нет коммита старше {WEEK_DAYS} дней (мелкая выборка: нужен fetch --shallow-since)"
+        return None, f"в истории нет коммита старше {span} (мелкая выборка: нужен fetch --shallow-since)"
     sub = split_spec(args.old)[1] if args.old else ""
     src = GitSource(g.repo, sha)
-    return (SubSource(src, sub) if sub else src), sha[:8]
+    lab = sha[:8]
+    if not week:
+        when = _git(g.repo, "show", "-s", "--format=%cd", "--date=format:%d.%m %H:%M", sha).stdout.decode().strip()
+        lab += f" ({when})" if when else ""
+    return (SubSource(src, sub) if sub else src), lab
 
 
 def newidx_plan(res, args, entries, old, new, subdirs):
@@ -1130,16 +1150,19 @@ def newidx_plan(res, args, entries, old, new, subdirs):
     for key in sorted(keys):
         site = _site_name(key, repo)
         rel, week, resume, file_ok, src = builtin_limit(site, repo)
-        info = dict(site=site, rel=rel, week=week, src=src, week_n=None, week_note="")
+        day = SITE_DAY_LIMITS.get(norm_key(site))
+        info = dict(site=site, rel=rel, week=week, src=src, week_n=None, week_note="", day=day, day_n=None, day_note="")
         if args.max_new_indexed is not None:
-            info.update(rel=args.max_new_indexed, src="флаг --max-new-indexed", week=None)
+            info.update(rel=args.max_new_indexed, src="флаг --max-new-indexed", week=None, day=None)
         else:
             eff, src2, nts, rd = ladder_limit(site, key, rel, resume, file_ok, rows, src)
             notes += nts
             red += rd
             if eff != rel:
                 week = week * eff // rel if rel else week if eff == 0 else max(week, eff * 2)
-            info.update(rel=eff, src=src2, week=week)
+                if day:
+                    day = day * eff // rel if rel else eff
+            info.update(rel=eff, src=src2, week=week, day=day)
         plan[key] = info
     if res and any(i["week"] for i in plan.values() if i["week"] is not None):
         wsrc, wl = _week_base(old, new, args)
@@ -1151,6 +1174,15 @@ def newidx_plan(res, args, entries, old, new, subdirs):
             for key, i in plan.items():
                 if key in res and i["week"] is not None:
                     i["week_n"], i["week_note"] = len(wres.get(key, [])), wl
+    if res and any(i["day"] for k, i in plan.items() if k in res):
+        dsrc, dl = _week_base(old, new, args, DAY_HOURS * 3600)
+        dres = newidx_check(dsrc, new, subdirs, args.host) if dsrc is not None else {}
+        for key, i in plan.items():
+            if key in res and i["day"]:
+                if dsrc is None:
+                    i["day_note"] = f"суточный счёт не выполнен: {dl}"
+                else:
+                    i["day_n"], i["day_note"] = len(dres.get(key, [])), dl
     return plan, notes, red
 
 
@@ -1217,6 +1249,19 @@ def render_newidx(res, plan, entries, notes=(), ladder_red=(), md=False):
                          else f"новых страниц за 7 дней: {wn} (сайт {lab}) — выкладка разрешена словом Олега")
         elif i["week_note"] and w:
             L.append(f"⚠ {i['week_note']}")
+        # суточный счёт (1.22.5, mir-auto): строго — сверх лимита красный
+        d, dn = i.get("day"), i.get("day_n")
+        if dn is not None and d:
+            if dn > d and not word_ok:
+                red = True
+                L.append(f"НОВЫХ СТРАНИЦ ЗА СУТКИ СЛИШКОМ МНОГО ❌ — сайт {lab}: {dn} за {DAY_HOURS} ч (с {i['day_note']}), лимит {d} в сутки "
+                         "(Олег 14.12: «будем выпускать по 10 страниц в день… чтобы их сразу индексировать»). Лишние — noindex и вне sitemap "
+                         f"до следующих суток (через {DAY_HOURS} ч после прошлой порции) или нужно «да» Олега.")
+            else:
+                L.append(f"новых страниц за {DAY_HOURS} ч: {dn} (сайт {lab}, с {i['day_note']}, лимит {d} в сутки) ✅" if not word_ok
+                         else f"новых страниц за {DAY_HOURS} ч: {dn} (сайт {lab}) — выкладка разрешена словом Олега")
+        elif i.get("day_note") and d:
+            L.append(f"⚠ {i['day_note']}")
     return "\n".join(L), red
 
 
@@ -3802,6 +3847,40 @@ def phone_reg_build(src_spec, out_path):
     return len(merged), len(sites)
 
 
+# ---------------------------------------------------------------- папка --subdir пустая или не найдена (1.22.5, «Главная» 14.12)
+# Урок 14.12: --subdir oneservice.kz/site вместо oneservice/site — гейт видел 0 страниц, сравнивать было нечего, и писал зелёный.
+def subdir_check(new, subdirs):
+    """-> [(папка, подсказка)] — папки --subdir, где в «стало» нет ни одной страницы .html."""
+    import difflib
+    nfiles = new.files()
+    pages = [p for p in nfiles if p.lower().endswith((".html", ".htm"))]
+    out = []
+    for sd in subdirs:
+        if any(split_root(p, [sd]) for p in pages):
+            continue
+        sp = [x for x in sd.strip("/").split("/") if x]
+        hint = ""
+        if sp:
+            tail = "/".join(sp[1:])
+            cands = sorted({p.split("/")[0] for p in pages if p.count("/") >= len(sp) and (not tail or p.split("/", 1)[1].startswith(tail + "/"))})
+            near = difflib.get_close_matches(sp[0], cands, n=3, cutoff=0.5) if len(sp) > 1 else []
+            near = near or [c for c in cands if sp[0].split(".")[0] in c][:3]
+            if near:
+                hint = "похоже на: " + ", ".join(n + ("/" + tail if tail else "") for n in near)
+        out.append((sd or "(всё дерево)", hint))
+    return out
+
+
+def render_subdirs(bad, md=False):
+    if not bad:
+        return ""
+    L = ["", f"ПАПКА САЙТА НЕ НАЙДЕНА ИЛИ ПУСТАЯ ❌ — в «стало» 0 страниц: проверять нечего, зелёный был бы ложным. "
+             "Не публиковать по этому отчёту: проверьте --subdir (в sites-www — папка репо, например oneservice/site, а не oneservice.kz/site)."]
+    for sd, hint in bad:
+        L.append(("- " if md else "  ") + f"--subdir «{sd}»" + (f" — {hint}" if hint else ""))
+    return "\n".join(L) + "\n\n"
+
+
 # ---------------------------------------------------------------- ссылка на несуществующий якорь (1.22.2, «Главная» 14.12)
 # href="#id" или "/страница#id": на целевой странице нет элемента с таким id (или <a name>) — пункт меню / кнопка «в никуда».
 # 14.12 так были сломаны «Направления» на такси (/#napravleniya), «Что с коробкой?» на АКПП Алматы (/#simptomy) и «Подобрать вышку»
@@ -4235,7 +4314,8 @@ def main(argv=None):
     anc = anc_res["red"]
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
-    text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
+    sub_bad = subdir_check(new, subdirs)
+    text = (render_subdirs(sub_bad) + render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
             + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
@@ -4245,7 +4325,7 @@ def main(argv=None):
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
-            md = (render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+            md = (render_subdirs(sub_bad, md=True) + render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
                   + render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder, md=True)[0]
                   + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
@@ -4268,7 +4348,7 @@ def main(argv=None):
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc or sub_bad) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
