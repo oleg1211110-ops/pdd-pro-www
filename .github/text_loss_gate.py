@@ -171,6 +171,11 @@ text_loss_gate_sync.py --cross-refresh). Исключение красного �
 telephone или видимый текст <main> несут номер ДРУГОГО нашего мастера, либо кнопка tel:/WhatsApp ведёт на номер вне реестра. На главной,
 «Контактах», хабе «Услуги», «О нас» номера мастеров своего сайта разрешены. ⚠ (не держит): незнакомый номер в тексте, неполный номер
 («+7 …» из 10 цифр), давнее (было и на прежней версии). Исключение — строка `номер: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
+Исключения — только на своём сайте (1.22.1, 14.12.2026, «Главная»: «/» от 05.12 — главная эталона — молча прощал пропажу картинок
+и ссылок на главной mir-auto). Строка с доменом (mir-auto.kz/адрес/) — на этом домене; строка без домена — на сайте репо, в чьём
+docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
+домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
+источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -194,7 +199,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22"
+VERSION = "1.22.1"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -556,37 +561,142 @@ def norm_key(s):
     return s.strip("/")
 
 
+# 1.22.1 (14.12, «Главная»): исключение действует только на СВОЁМ сайте. Строка с доменом — на этом домене; строка без домена —
+# на сайте репо, в чьём docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www →
+# pdd); в sites-www вместо домена можно папку сайта (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует.
+# Раньше ключ главной в одно-сайтовом прогоне был пустым («/» = index.html), и «/» от 05.12 прощал главную ЛЮБОГО сайта (mir-auto).
+_RUN_SITE = ""          # сайт прогона, если адрес страницы его не несёт (эталон, help, pdd, папка одного сайта sites-www)
+_OK_PREFIXES = None     # префиксы строк исключений с адресом страницы (готовность:, стандарт:, номер:) — заполняется лениво
+_OK_DOMAIN = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.([a-z]{2,})$")
+_OK_NOT_TLD = {"html", "htm", "xml", "txt", "json", "js", "css", "php", "svg", "png", "jpg", "webp", "ico"}
+
+
+def _ok_site(s):
+    """Метка сайта для привязки исключений: «www.mir-auto.kz» / «https://mir-auto.kz» -> «mir-auto.kz»; папка «oneservice» -> «oneservice.kz»."""
+    s = re.sub(r"^https?://", "", (s or "").strip().lower()).strip("/")
+    s = s.split("/", 1)[0]
+    if s.startswith("www."):
+        s = s[4:]
+    return (s + ".kz") if s and "." not in s else s
+
+
+def _ok_domain(seg):
+    m = _OK_DOMAIN.match((seg or "").lower())
+    return bool(m) and m.group(1) not in _OK_NOT_TLD
+
+
 def page_keys(path, host, url):
-    keys = {norm_key(path)}
-    keys.add(norm_key(host + url) if host else norm_key(url))
-    return keys
+    """Ключи страницы для сверки с исключениями: «<сайт>::<путь файла>» и «<сайт>::<адрес>» (1.22.1 — с сайтом)."""
+    site = _ok_site(host) or _RUN_SITE
+    pth, adr = norm_key(path), norm_key(url)
+    for pre in {host.strip("/"), site} - {""}:
+        if pth == pre or pth.startswith(pre + "/"):
+            pth = pth[len(pre):].lstrip("/")
+        if adr == pre or adr.startswith(pre + "/"):
+            adr = adr[len(pre):].lstrip("/")
+    return {f"{site}::{pth}", f"{site}::{adr}"}
 
 
-def load_ok(files):
-    """-> (записи [(ключ, дата, до_слов|None, текст, файл, номер)], предупреждения)."""
+def _ok_owner(root):
+    """Репо, где лежит файл исключений: origin клона (иначе имя папки)."""
+    r = _git(root, "remote", "get-url", "origin") if os.path.isdir(root) else None
+    if r is not None and r.returncode == 0 and r.stdout.strip():
+        return r.stdout.decode().strip().rstrip("/").rsplit("/", 1)[-1].replace(".git", "")
+    return os.path.basename(os.path.abspath(root))
+
+
+def _ok_bind(key, owner):
+    """Ключ строки -> «[префикс]<сайт>::<адрес>» или None (строка без домена в общем файле: не к чему привязать)."""
+    global _OK_PREFIXES
+    if _OK_PREFIXES is None:
+        _OK_PREFIXES = [norm_key(x) for x in (READY_PREFIX, STD_PREFIX, PHONE_PREFIX)]
+    if key.startswith(norm_key(NEW_OK_PREFIX)):        # лимит-новых: <сайт> — сайт и так назван в строке
+        return key
+    pref = next((x for x in _OK_PREFIXES if key.startswith(x)), "")
+    rest = norm_key(key[len(pref):].strip())
+    first = rest.split("/", 1)[0]
+    if _ok_domain(first):
+        site, rest = _ok_site(first), rest[len(first):].lstrip("/")
+    elif owner in REPO_SITE:
+        site = REPO_SITE[owner]
+    elif owner == "sites-www" and first and "." not in first and not key[len(pref):].strip().startswith("/"):
+        site, rest = _ok_site(first), rest[len(first):].lstrip("/")      # папка сайта: oneservice/en/
+    else:
+        return None
+    return f"{pref}{site}::{rest}"
+
+
+def load_ok(files, texts=()):
+    """files — пути docs/text-loss-ok.txt на диске; texts — [(подпись, текст, репо)] (файл из git-коммита источника).
+    -> (записи [(ключ «[префикс]сайт::адрес», дата, до_слов|None, текст, файл, номер)], предупреждения)."""
     entries, warns = [], []
-    seen = set()
+    seen, seen_e, seen_w = set(), set(), set()
+    srcs = []
     for f in files:
         f = os.path.abspath(f)
         if f in seen or not os.path.isfile(f):
             continue
         seen.add(f)
         with open(f, encoding="utf-8", errors="replace") as fh:
-            for n, line in enumerate(fh, 1):
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                parts = [p.strip() for p in line.split("|")]
-                ok = len(parts) >= 3 and re.search(r"\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4}", parts[1] or "") \
-                    and re.match(r"(?i)слово\s+олега\s*:\s*\S{3,}", "|".join(parts[2:]))
-                if not ok:
-                    warns.append(f"{os.path.basename(os.path.dirname(f))}/{os.path.basename(f)}:{n}: строка не действует "
-                                 f"(нужно: страница | дата | слово Олега: …) — «{line[:80]}»")
-                    continue
-                m = re.search(r"до\s+(\d+)\s+слов", "|".join(parts[2:]), re.I)
-                entries.append((norm_key(parts[0]), parts[1], int(m.group(1)) if m else None,
-                                "|".join(parts[2:]), f, n))
+            srcs.append((f, fh.read(), _ok_owner(os.path.dirname(os.path.dirname(f)))))
+    srcs += list(texts)
+    for f, text, owner in srcs:
+        label = f"{owner}/{OK_FILE_REL}" if f.replace("\\", "/").endswith(OK_FILE_REL) else os.path.basename(f)
+        loose = 0
+        for n, line in enumerate(text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split("|")]
+            ok = len(parts) >= 3 and re.search(r"\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4}", parts[1] or "") \
+                and re.match(r"(?i)слово\s+олега\s*:\s*\S{3,}", "|".join(parts[2:]))
+            if not ok:
+                w = (f"{label}:{n}: строка не действует (нужно: страница | дата | слово Олега: …) — «{line[:80]}»")
+                if w not in seen_w:
+                    seen_w.add(w)
+                    warns.append(w)
+                continue
+            key = _ok_bind(norm_key(parts[0]), owner)
+            if key is None:
+                loose += 1
+                continue
+            m = re.search(r"до\s+(\d+)\s+слов", "|".join(parts[2:]), re.I)
+            e = (key, parts[1], int(m.group(1)) if m else None, "|".join(parts[2:]), f, n)
+            if e[:4] not in seen_e:
+                seen_e.add(e[:4])
+                entries.append(e)
+        if loose:
+            w = (f"{label}: строк без домена — {loose}; не действуют (1.22.1: исключение — только для своего сайта; в общем файле "
+                 f"{owner} пишите с доменом: mir-auto.kz/адрес/ — или в docs/ репо самого сайта)")
+            if w not in seen_w:
+                seen_w.add(w)
+                warns.append(w)
     return entries, warns
+
+
+def _run_site(args, old, new):
+    """Сайт прогона для ключей страниц без домена: --host, папка одного сайта sites-www (…::mir-auto.kz/site), репо эталона/help/pdd."""
+    if args.host:
+        return _ok_site(args.host)
+    for src in (new, old):
+        if isinstance(src, SubSource):
+            first = src.sub.split("/", 1)[0]
+            if _ok_domain(first) or (first and first not in _FOLDER_KEYS and "/" in src.sub):
+                return _ok_site(first)
+    return REPO_SITE.get(_repo_name(args), "")
+
+
+def git_ok_texts(old, new):
+    """docs/text-loss-ok.txt из git-коммита источника (клон без рабочего дерева тоже): «стало», а если оно не git — «было»."""
+    out = []
+    for src in (new, old):
+        g = src.inner if isinstance(src, SubSource) else src
+        if isinstance(g, GitSource):
+            r = _git(g.repo, "show", f"{g.sha}:{OK_FILE_REL}")
+            if r.returncode == 0:
+                out.append((f"{g.repo}@{g.sha[:8]}:{OK_FILE_REL}", r.stdout.decode("utf-8", "replace"), _ok_owner(g.repo)))
+            break
+    return out
 
 
 def find_ok_files(args):
@@ -3824,7 +3934,9 @@ def main(argv=None):
     old, new = make_source(args.old), make_source(args.new)
     rows, stats = compare(old, new, subdirs, args.min_words, args.min_pct, args.warn_line_words, args.host)
 
-    entries, warns = load_ok(find_ok_files(args))
+    global _RUN_SITE
+    _RUN_SITE = _run_site(args, old, new)
+    entries, warns = load_ok(find_ok_files(args), () if args.ok_file else git_ok_texts(old, new))
     # файл исключений менялся между версиями? — напомнить, что запись должна быть по слову Олега
     ok_note = ""
     old_g = old.inner if isinstance(old, SubSource) else old
