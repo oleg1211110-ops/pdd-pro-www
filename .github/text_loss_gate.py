@@ -164,6 +164,13 @@ docs/text-loss-ok.txt (как у прочих проверок, только п�
 (Олег 14.12). Межсайтовая похожесть: изменённая/новая страница > 50 % 5-словных шинглов (как 1.16) со страницей ДРУГОГО нашего сайта — ⚠;
 сравнивается с другими сайтами этой выкладки (sites-www) и со слепком cross_sites.sig рядом с инструментом (выборка шинглов; обновить —
 text_loss_gate_sync.py --cross-refresh). Исключение красного — строка `стандарт: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
+Чужой номер на странице (1.22, 14.12.2026, С9-6, урок ГБО 13.12): чей номер у страницы — по title (формула Олега: направление + город +
+телефон + имя), иначе по реестру (адрес → свой мастер из sites/<сайт>/project.json niche.page_contacts), иначе главный номер сайта.
+Реестр — masters_phones.json рядом с инструментом (src/marshruty.json + sites/*/project.json: phone, phone2, whatsapp, page_contacts;
+обновить — text_loss_gate_sync.py --phones-refresh или --phones-build). Красный: на новой/изменённой странице кнопка tel:/WhatsApp, schema
+telephone или видимый текст <main> несут номер ДРУГОГО нашего мастера, либо кнопка tel:/WhatsApp ведёт на номер вне реестра. На главной,
+«Контактах», хабе «Услуги», «О нас» номера мастеров своего сайта разрешены. ⚠ (не держит): незнакомый номер в тексте, неполный номер
+(«+7 …» из 10 цифр), давнее (было и на прежней версии). Исключение — строка `номер: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
 Версия 1.6 (08.12.2026, Олег: «всё что можешь сам делать сравнивать сверять так же сам делай»; правило 06.12 «Счётчики с первого
 дня»: GA4 + Яндекс.Метрика): только ужесточение — счётчики Google (googletagmanager.com) и Яндекс.Метрика (mc.yandex.ru)
 проверяются по отдельности: красный, если со страницы пропал ЛЮБОЙ из тех, что на ней были (раньше хватало одного из двух —
@@ -187,7 +194,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.21.1"
+VERSION = "1.22"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -3339,6 +3346,301 @@ def render_std(res, allowed, md=False):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- чужой номер на странице (1.22, С9-6, урок ГБО 13.12)
+# Чей номер у страницы — по title (формула Олега 09.12: направление + город + телефон + имя), иначе по реестру
+# (адрес страницы → свой мастер из sites/<сайт>/project.json niche.page_contacts), иначе главный номер сайта.
+# Красное — на странице номер ДРУГОГО нашего мастера (кнопка tel:/WhatsApp, schema telephone, видимый текст <main>)
+# или кнопка tel:/WhatsApp ведёт на номер, которого нет в реестре. Незнакомый номер в тексте — ⚠ (запчасти, партнёр и т. п.).
+# Давнее (было и на прежней версии) — ⚠ «давние», выкладку не держит. Исключение — «номер: <адрес> | дата | слово Олега: …».
+PHONE_PREFIX = "номер:"
+PHONE_FILE = "masters_phones.json"
+_PH_TEXT = re.compile(r"(?<![\d+])(?:\+\s?7|8)[\s ]*\(?\s*7\d\d\s*\)?[\s \-]*\d[\d\s \-]{5,11}\d(?!\d)")
+_PH_TEL = re.compile(r"""href\s*=\s*["']\s*tel:([^"']+)""", re.I)
+_PH_WA = re.compile(r"""href\s*=\s*["'](?:https?:)?//(?:wa\.me/|api\.whatsapp\.com/send/?\?[^"']*?phone=)\+?(\d+)"""
+                    r"""|href\s*=\s*["']whatsapp://send\?[^"']*?phone=\+?(\d+)""", re.I)
+_PH_LD = re.compile(r'"telephone"\s*:\s*"([^"]+)"')
+_PH_SCRIPT = re.compile(r"<script\b([^>]*)>.*?</script\s*>", re.I | re.S)
+_PH_MAIN = re.compile(r"<main\b.*?</main\s*>", re.I | re.S)
+# главная, «Контакты», хаб «Услуги», «О нас»: там законно стоят номера всех мастеров СВОЕГО сайта (у направления свой мастер)
+_PH_HUB = re.compile(r"^/(?:|kontakty|contacts|servis|uslugi|uslugi-[a-z0-9-]+|ceny|prices|mastera|o-nas|ob-[a-z0-9-]+|about[a-z0-9-]*)/?$")
+
+
+def phone_norm(s):
+    """'+7 (701) 121-11-10' / '87011211110' / 'tel:+77011211110' -> '77011211110' (иначе None)."""
+    d = re.sub(r"\D", "", s or "")
+    if len(d) == 11 and d[0] in "78":
+        return "7" + d[1:]
+    return None
+
+
+def _phones_in(text, partial=None):
+    """Полные номера (11 цифр с 7/8) из текста; неполные «+7 …» с 10 цифрами — в partial (если передан список)."""
+    out = []
+    for m in _PH_TEXT.finditer(text or ""):
+        n = phone_norm(m.group(0))
+        if n:
+            out.append(n)
+        elif partial is not None and len(re.sub(r"\D", "", m.group(0))) == 10 and m.group(0).lstrip().startswith("+"):
+            partial.append(" ".join(m.group(0).split()))
+    return out
+
+
+def phone_facts(raw):
+    """Номера страницы по местам: title, кнопки (tel:/WhatsApp вне скриптов), schema telephone, видимый текст (<main> или страница)."""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    ld = [phone_norm(x) for x in _PH_LD.findall(text)]
+    body = _PH_SCRIPT.sub(lambda m: "" if "ld+json" not in m.group(1).lower() else m.group(0), text)
+    btn = [phone_norm(x) for x in _PH_TEL.findall(body)] + [phone_norm(a or b) for a, b in _PH_WA.findall(body)]
+    m = _PH_MAIN.search(body)
+    part = []
+    text_n = set()
+    for line in visible_lines(m.group(0) if m else body):
+        text_n.update(_phones_in(line, part))
+    return dict(title=set(_phones_in(_title_of(raw) or "")), btn={x for x in btn if x}, ld={x for x in ld if x},
+                text=text_n, partial=set(part))
+
+
+def _phone_reg_path():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), PHONE_FILE)
+
+
+def phone_reg_load(path=None):
+    """-> (реестр | None, заметка). Реестр: who {номер: подпись}, group {номер: frozenset номеров того же мастера},
+    sites {сайт: (главный номер, {адрес: номер})}, ignore {номера-примеры}."""
+    import json
+    path = path or _phone_reg_path()
+    if not os.path.isfile(path):
+        return None, f"реестра номеров {os.path.basename(path)} нет рядом с гейтом — проверка «чужой номер» пропущена"
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception as e:
+        return None, f"реестр номеров {os.path.basename(path)} не читается: {e}"
+    who, group, site_nums = {}, {}, {}
+    for mm in d.get("masters", []):
+        nums = frozenset(x for x in (phone_norm(p) for p in mm.get("phones", [])) if x)
+        for n in nums:
+            who[n] = mm.get("who", "")
+            group[n] = nums
+        for st in mm.get("sites", []):
+            site_nums.setdefault(st, set()).update(nums)
+    sites = {}
+    for s, v in d.get("sites", {}).items():
+        sites[s] = (phone_norm(v.get("main", "")), {norm_key(u): phone_norm(n) for u, n in (v.get("pages") or {}).items()})
+    ign = {x for x in (phone_norm(p) for p in d.get("ignore", [])) if x}
+    return dict(who=who, group=group, sites=sites, site_nums=site_nums, ignore=ign, built=d.get("built", "")), ""
+
+
+def _phone_site(reg, hst, repo):
+    s = hst or REPO_SITE.get(repo, "")
+    if s in reg["sites"]:
+        return s
+    s2 = s[4:] if s.startswith("www.") else s
+    if s2 in reg["sites"]:
+        return s2
+    near = [k for k in reg["sites"] if k.split(".")[0] == s2]      # папка sites-www без домена: oneservice -> oneservice.kz
+    return near[0] if len(near) == 1 else ""
+
+
+def phone_owner(reg, facts, hst, url, repo=""):
+    """Чьи номера у страницы: (номера, откуда) или (None, '') — сайт не из реестра и в title номера нет."""
+    t = facts["title"] - reg["ignore"]
+    known = {n for n in t if n in reg["group"]}
+    if known:
+        own = set(t)
+        for n in known:
+            own |= reg["group"][n]
+        return own, "title"
+    if t:
+        return set(t), "title"
+    s = _phone_site(reg, hst, repo)
+    if not s:
+        return None, ""
+    main, pages = reg["sites"][s]
+    n = pages.get(norm_key(url))
+    if n:
+        return set(reg["group"].get(n, {n})), "реестр страницы"
+    if main:
+        return set(reg["group"].get(main, {main})), "главный номер сайта"
+    return None, ""
+
+
+_PHONE_WHERE = {"btn": "кнопка tel:/WhatsApp", "ld": "schema telephone", "text": "текст страницы"}
+
+
+def phone_problems(reg, raw, hst, url, repo=""):
+    """-> [(красное?, ключ, текст)] для одной страницы."""
+    f = phone_facts(raw)
+    own, why = phone_owner(reg, f, hst, url, repo)
+    if not own:
+        return []
+    out = []
+    lab = lambda n: f"+{n[0]} {n[1:4]} {n[4:7]} {n[7:9]} {n[9:]}"
+    whose = " / ".join(sorted({reg["who"].get(n, "") for n in own} - {""})) or "?"
+    ok = set(own) | reg["ignore"]
+    if _PH_HUB.match(url or "/"):
+        ok |= reg["site_nums"].get(_phone_site(reg, hst, repo), set())
+    for kind in ("btn", "ld", "text"):
+        for n in sorted(f[kind] - ok):
+            if n in reg["who"]:
+                out.append((True, f"{kind}:{n}", f"{_PHONE_WHERE[kind]}: номер {reg['who'][n]} {lab(n)}, а страница — "
+                                                 f"{whose} {lab(min(own))} ({why})"))
+            elif kind == "text":
+                out.append((False, f"{kind}:{n}", f"{_PHONE_WHERE[kind]}: незнакомый номер {lab(n)} (нет в реестре; "
+                                                  f"страница — {whose} {lab(min(own))})"))
+            else:
+                out.append((True, f"{kind}:{n}", f"{_PHONE_WHERE[kind]}: номер {lab(n)}, которого нет в реестре мастеров, а страница — "
+                                                 f"{whose} {lab(min(own))} ({why})"))
+    for x in sorted(f["partial"]):
+        out.append((False, "part:" + re.sub(r"\D", "", x), f"неполный номер в тексте «{x}» (10 цифр; страница — {whose} {lab(min(own))})"))
+    return out
+
+
+def phone_check(old, new, subdirs, host="", repo=""):
+    """Чужой номер на странице (1.22). -> dict(red=[(путь, сайт, адрес, что)], old=[…давние…], warn=[…], notes=[], checked=N)."""
+    res = dict(red=[], old=[], warn=[], notes=[], checked=0)
+    reg, note = phone_reg_load()
+    if reg is None:
+        res["notes"].append(note)
+        return res
+    ofiles, nfiles = old.files(), new.files()
+    npg = _site_pages(nfiles, subdirs, host)
+
+    def tok(src, files, p):
+        return files[p] if files[p] is not None else src.token(p)
+
+    changed = sorted(p for p in npg if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p))
+    if not changed:
+        return res
+    new.prefetch(changed)
+    old.prefetch([p for p in changed if p in ofiles])
+    for p in changed:
+        _pre, hst, url = npg[p]
+        raw = new.read(p)
+        probs = phone_problems(reg, raw, hst, url, repo)
+        res["checked"] += 1
+        if not probs:
+            continue
+        was = {k for _r, k, _t in phone_problems(reg, old.read(p), hst, url, repo)} if p in ofiles else set()
+        for red, k, why in probs:
+            if k in was:
+                res["old"].append((p, hst, url, why))
+            elif red:
+                res["red"].append((p, hst, url, why))
+            else:
+                res["warn"].append((p, hst, url, why))
+    return res
+
+
+def phone_apply_ok(res, entries):
+    """Исключение: «номер: <адрес> | дата | слово Олега: …» -> разрешённые [(путь, сайт, адрес, что, слово)]."""
+    pref = norm_key(PHONE_PREFIX)
+    allowed, keep = [], []
+    for p, hst, url, why in res["red"]:
+        keys = page_keys(p, hst, url)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(pref) and e[0][len(pref):].strip("/ ") in keys), None)
+        (allowed.append((p, hst, url, why, ok)) if ok else keep.append((p, hst, url, why)))
+    res["red"] = keep
+    return allowed
+
+
+def render_phones(res, allowed, md=False):
+    L = [""]
+    a = lambda h, u: (h + u) if h else u
+    li = "- " if md else "  "
+    for x in res["notes"]:
+        L.append("⚠ " + x)
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ номер, разрешено словом Олега: {a(hst, url)} — {why} — {ok}")
+    if res["old"]:
+        L.append(f"⚠ давние номера не того мастера (были и на прежней версии; выкладку не держат, починить — номер выбирает Олег): {len(res['old'])}")
+        for p, hst, url, why in res["old"][:40]:
+            L.append(li + f"{a(hst, url)} — {why}")
+    if res["warn"]:
+        L.append(f"⚠ незнакомые и неполные номера в тексте (нет в реестре мастеров; выкладку не держат): {len(res['warn'])}")
+        for p, hst, url, why in res["warn"][:40]:
+            L.append(li + f"{a(hst, url)} — {why}")
+    if not res["red"]:
+        if res["checked"]:
+            L.append("ЧУЖИХ НОМЕРОВ НЕТ ✅" if not md else "Чужих номеров нет.")
+        return "\n".join(L)
+    L.append(f"ЧУЖОЙ НОМЕР НА СТРАНИЦЕ ❌ — {len(res['red'])}. Не публиковать (урок ГБО 13.12): кнопки, schema и текст страницы — "
+             f"номер того же мастера, что в title (или в реестре сайта). Номер выбирает Олег; партнёр со своим номером — своя страница.")
+    for p, hst, url, why in res["red"][:200]:
+        L.append(li + f"{a(hst, url)} — {why}  [{p}]")
+    return "\n".join(L)
+
+
+def phone_reg_build(src_spec, out_path):
+    """Реестр номеров из avtoelektrik-src: src/marshruty.json (мастера эталона) + sites/*/project.json (phone, phone2,
+    whatsapp, niche.page_contacts). Мастера с общим номером склеиваются. -> (мастеров, сайтов)."""
+    import datetime
+    import json
+    src = make_source(src_spec)
+    names = src.all_files() if hasattr(src, "all_files") else set(src.files())
+    want = sorted(p for p in names if p == "src/marshruty.json" or re.fullmatch(r"sites/[^/]+/project\.json", p))
+    groups, sites, ignore = [], {}, set()
+
+    def add(nums, who, site):
+        nums = {x for x in (phone_norm(n) for n in nums) if x}
+        if nums:
+            groups.append([nums, {who} if who else set(), {site}])
+
+    oleg = ""
+    for p in want:
+        data = src.read_any(p)
+        if not data:
+            continue
+        d = json.loads(data.decode("utf-8"))
+        if p == "src/marshruty.json":
+            ignore |= {x for x in (phone_norm(n) for n in d.get("phone_examples", [])) if x}
+            for key, m in (d.get("masters") or {}).items():
+                for s in [k for k, v in (d.get("sites") or {}).items() if key in v.get("masters", [])]:
+                    add([m.get("phone", "")], m.get("name", ""), s)
+                    if key == "oleg":
+                        oleg = phone_norm(m.get("phone", ""))
+                        sites.setdefault(s, {"main": oleg, "pages": {}})
+            continue
+        site = re.sub(r"^https?://", "", d.get("site", "")).strip("/")
+        if not site:
+            continue
+        add([d.get("phone", ""), d.get("phone2", ""), d.get("whatsapp", "")], d.get("name", ""), site)
+        pages = {}
+        for u, v in ((d.get("niche") or {}).get("page_contacts") or {}).items():
+            n = phone_norm((v or {}).get("phone", ""))
+            if not n:
+                continue
+            mm = re.search(r"[Мм]астер\s*(?:—|-)?\s*([A-ZА-ЯЁӘҒҚҢӨҰҮҺІ][\w-]+)", (v or {}).get("contacts_note", ""))
+            add([n], mm.group(1) if mm else "", site)
+            pages[u] = n
+        sites[site] = {"main": phone_norm(d.get("phone", "")) or "", "pages": pages}
+    for s in REPO_SITE.values():                       # help и pdd-pro.kz — сайты Олега
+        if s not in sites and oleg:
+            sites[s] = {"main": oleg, "pages": {}}
+    merged = []
+    for g in groups:
+        for m in merged:
+            if m[0] & g[0]:
+                m[0] |= g[0]
+                m[1] |= g[1]
+                m[2] |= g[2]
+                break
+        else:
+            merged.append([set(g[0]), set(g[1]), set(g[2])])
+    out = {"_": "Реестр наших номеров для гейта 1.22 «чужой номер на странице». Собирается из avtoelektrik-src: "
+                "src/marshruty.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json "
+                "--new <avtoelektrik-src>@origin/main или text_loss_gate_sync.py --phones-refresh). Руками не править.",
+           "built": datetime.date.today().isoformat(),
+           "masters": [{"who": " / ".join(sorted(x for x in w if re.search("[А-Яа-яЁё]", x)) or sorted(w)), "phones": sorted(n),
+                        "sites": sorted(s)} for n, w, s in merged],
+           "sites": {k: sites[k] for k in sorted(sites)},
+           "ignore": sorted(ignore)}
+    with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    return len(merged), len(sites)
+
+
 def dups_report(src_spec, subdirs, host, out_path):
     """Полный список групп дублей title/description (для ручного разбора): --dups-report файл --new <источник>."""
     new = make_source(src_spec)
@@ -3486,6 +3788,7 @@ def main(argv=None):
     ap.add_argument("--no-week", action="store_true", help="не считать новые страницы за 7 дней")
     ap.add_argument("--host", default="", help="метка сайта (домен) для адресов страниц и исключений, если подпапка её не даёт")
     ap.add_argument("--cross-build", help="не сравнивать, а дописать в этот файл слепок страниц источника --new для межсайтовой похожести (1.21)")
+    ap.add_argument("--phones-build", help="не сравнивать, а собрать реестр номеров мастеров (1.22) из avtoelektrik-src (--new <репо>@origin/main) в этот файл")
     ap.add_argument("--dups-report", help="не сравнивать, а записать в этот файл ВСЕ группы дублей title/description источника --new (1.16)")
     ap.add_argument("--max-lines", type=int, default=25, help="сколько ушедших строк печатать на страницу")
     ap.add_argument("--md-max-lines", type=int, default=8, help="то же в отчёте --md (для issue; при нехватке места уменьшается само)")
@@ -3497,6 +3800,12 @@ def main(argv=None):
             ap.error("--dups-report требует --new")
         res, _ = dups_report(args.new, args.subdir or [""], args.host, args.dups_report)
         print("групп title:", sum(len(g["title"]) for g in res.values()), "групп description:", sum(len(g["description"]) for g in res.values()))
+        return 0
+    if args.phones_build:
+        if not args.new:
+            ap.error("--phones-build требует --new (avtoelektrik-src@origin/main)")
+        n, ns = phone_reg_build(args.new, args.phones_build)
+        print(f"реестр номеров {args.phones_build}: мастеров {n}, сайтов {ns}")
         return 0
     if args.cross_build:
         if not args.new:
@@ -3604,6 +3913,9 @@ def main(argv=None):
     std_res = std_check(old, new, subdirs, args.host, _repo_name(args))
     std_ok = std_apply_ok(std_res, entries)
     std = std_res["red"]
+    phn_res = phone_check(old, new, subdirs, args.host, _repo_name(args))
+    phn_ok = phone_apply_ok(phn_res, entries)
+    phn = phn_res["red"]
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     text = (render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
@@ -3611,7 +3923,7 @@ def main(argv=None):
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
             + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes)
-            + render_std(std_res, std_ok))
+            + render_std(std_res, std_ok) + render_phones(phn_res, phn_ok))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -3630,14 +3942,15 @@ def main(argv=None):
                   + render_ready(rdy_rows, rdy_ok, md=True)
                   + render_verify(vrf, vrf_ok, vrf_notes, md=True)
                   + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True)
-                  + render_std(std_res, std_ok, md=True))
+                  + render_std(std_res, std_ok, md=True)
+                  + render_phones(phn_res, phn_ok, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std) else 0
+    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):

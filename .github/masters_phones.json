@@ -1,0 +1,239 @@
+{
+ "_": "Реестр наших номеров для гейта 1.22 «чужой номер на странице». Собирается из avtoelektrik-src: src/marshruty.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json --new <avtoelektrik-src>@origin/main или text_loss_gate_sync.py --phones-refresh). Руками не править.",
+ "built": "2026-12-14",
+ "masters": [
+  {
+   "who": "Олег",
+   "phones": [
+    "77028580636"
+   ],
+   "sites": [
+    "avtovyshki-astana.kz"
+   ]
+  },
+  {
+   "who": "Макс",
+   "phones": [
+    "77011311163"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Олег",
+   "phones": [
+    "77011211110"
+   ],
+   "sites": [
+    "avtoelektrik-pro.kz",
+    "oneservice.kz"
+   ]
+  },
+  {
+   "who": "Мейрамбек",
+   "phones": [
+    "77775631078"
+   ],
+   "sites": [
+    "prochistka-kanalizacii.kz"
+   ]
+  },
+  {
+   "who": "Данат",
+   "phones": [
+    "77002100300"
+   ],
+   "sites": [
+    "prochistka-kanalizacii.kz"
+   ]
+  },
+  {
+   "who": "Владимир",
+   "phones": [
+    "77013234216"
+   ],
+   "sites": [
+    "prochistka-kanalizacii.kz"
+   ]
+  },
+  {
+   "who": "Андрей",
+   "phones": [
+    "77470627192"
+   ],
+   "sites": [
+    "prochistka-kanalizacii.kz"
+   ]
+  },
+  {
+   "who": "Михаил",
+   "phones": [
+    "77072635520",
+    "77477008250"
+   ],
+   "sites": [
+    "remont-akpp-almaty.kz"
+   ]
+  },
+  {
+   "who": "Дмитрий",
+   "phones": [
+    "77012996599"
+   ],
+   "sites": [
+    "remont-akpp-astana.kz"
+   ]
+  },
+  {
+   "who": "Дамир",
+   "phones": [
+    "77479656980"
+   ],
+   "sites": [
+    "remont-far.kz"
+   ]
+  },
+  {
+   "who": "Валерий",
+   "phones": [
+    "77478302815"
+   ],
+   "sites": [
+    "remont-rulevoj-rejki.kz"
+   ]
+  },
+  {
+   "who": "Саныч",
+   "phones": [
+    "77017268926"
+   ],
+   "sites": [
+    "remont-rulevoj-rejki.kz"
+   ]
+  },
+  {
+   "who": "Денис / Рамиль",
+   "phones": [
+    "77076780414"
+   ],
+   "sites": [
+    "avtoelektrik-pro.kz",
+    "remont-rulevoj-rejki.kz"
+   ]
+  },
+  {
+   "who": "Евгений / Тимур",
+   "phones": [
+    "77478386247"
+   ],
+   "sites": [
+    "remont-rulevoj-rejki.kz"
+   ]
+  },
+  {
+   "who": "Берік",
+   "phones": [
+    "77760070407"
+   ],
+   "sites": [
+    "shinomontazh-almaty.kz"
+   ]
+  },
+  {
+   "who": "Олег",
+   "phones": [
+    "77013239999"
+   ],
+   "sites": [
+    "taksi-astana.kz"
+   ]
+  },
+  {
+   "who": "Виталий",
+   "phones": [
+    "77476624006"
+   ],
+   "sites": [
+    "avtoelektrik-pro.kz"
+   ]
+  }
+ ],
+ "sites": {
+  "avtoelektrik-pro.kz": {
+   "main": "77011211110",
+   "pages": {}
+  },
+  "avtovyshki-astana.kz": {
+   "main": "77028580636",
+   "pages": {}
+  },
+  "help.avtoelektrik-pro.kz": {
+   "main": "77011211110",
+   "pages": {}
+  },
+  "mir-auto.kz": {
+   "main": "77011311163",
+   "pages": {
+    "/vskrytie-avto-astana": "77011311163",
+    "/otogrev-gruzovyh-avto-astana": "77011311163",
+    "/zamena-zamka": "77011311163",
+    "/prikurit-i-zavesti-avto-astana": "77011311163",
+    "/news": "77011311163"
+   }
+  },
+  "oneservice.kz": {
+   "main": "77011211110",
+   "pages": {}
+  },
+  "pdd-pro.kz": {
+   "main": "77011211110",
+   "pages": {}
+  },
+  "prochistka-kanalizacii.kz": {
+   "main": "77775631078",
+   "pages": {
+    "/montazh-stroitelstvo-ustanovka-septika": "77002100300",
+    "/muzh-na-chas": "77013234216",
+    "/santekhnik": "77470627192"
+   }
+  },
+  "remont-akpp-almaty.kz": {
+   "main": "77072635520",
+   "pages": {}
+  },
+  "remont-akpp-astana.kz": {
+   "main": "77012996599",
+   "pages": {}
+  },
+  "remont-far.kz": {
+   "main": "77479656980",
+   "pages": {}
+  },
+  "remont-rulevoj-rejki.kz": {
+   "main": "77478302815",
+   "pages": {
+    "/geometriya-avto": "77017268926",
+    "/motorist-almaty": "77076780414",
+    "/remont-rulevykh-nakonechnikov": "77478386247",
+    "/remont-sharovykh-opor": "77478386247"
+   }
+  },
+  "shinomontazh-almaty.kz": {
+   "main": "77760070407",
+   "pages": {}
+  },
+  "taksi-astana.kz": {
+   "main": "77013239999",
+   "pages": {}
+  }
+ },
+ "ignore": [
+  "70000000000",
+  "77001234567",
+  "77011234567",
+  "77019120174",
+  "77071111010",
+  "77071234567"
+ ]
+}
