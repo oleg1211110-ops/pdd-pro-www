@@ -168,7 +168,7 @@ docs/text-loss-ok.txt (как у прочих проверок, только п�
 text_loss_gate_sync.py --cross-refresh). Исключение красного — строка `стандарт: <адрес> | <дата> | слово Олега: …` в docs/text-loss-ok.txt.
 Чужой номер на странице (1.22, 14.12.2026, С9-6, урок ГБО 13.12): чей номер у страницы — по title (формула Олега: направление + город +
 телефон + имя), иначе по реестру (адрес → свой мастер из sites/<сайт>/project.json niche.page_contacts), иначе главный номер сайта.
-Реестр — masters_phones.json рядом с инструментом (src/marshruty.json + sites/*/project.json: phone, phone2, whatsapp, page_contacts;
+Реестр — masters_phones.json рядом с инструментом (src/assistant-routing.json + sites/*/project.json: phone, phone2, whatsapp, page_contacts;
 обновить — text_loss_gate_sync.py --phones-refresh или --phones-build). Красный: на новой/изменённой странице кнопка tel:/WhatsApp, schema
 telephone или видимый текст <main> несут номер ДРУГОГО нашего мастера, либо кнопка tel:/WhatsApp ведёт на номер вне реестра. На главной,
 «Контактах», хабе «Услуги», «О нас» номера мастеров своего сайта разрешены. ⚠ (не держит): незнакомый номер в тексте, неполный номер
@@ -178,6 +178,10 @@ telephone или видимый текст <main> несут номер ДРУГ
 docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
 домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
 источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
+Версия 1.22.6 (17.12.2026, «Главная»; Олег 16.12 «Да конечно», совет Сергея 24.11): ⚠ (не красное, код выхода не меняется — как с телефонами 16.12:
+«гейт не меняем, предупреждения оставляем») — внешняя ссылка (другой домен: WhatsApp, карты, отзывы, магазины приложений, наши help/эталон/OneService)
+без target="_blank". Свой домен (из canonical страницы; www. и new. — свои), tel:/mailto:/якоря/относительные, ссылки в <script>/<style> не считаются.
+Исправляет движок (tools/ext_links.py → site_new.write_file и сборки pdd/help), не руки.
 Версия 1.22.5 (14.12.2026, «Главная»): (а) mir-auto.kz — 10 новых за выкладку, 10 за сутки (окно 24 ч до выкладки, считая её саму;
 сверх — красный), 70 за 7 дней (было 10 / 10). Олег 14.12 ~21:50: «будем выпускать по 10 страниц в день допустим чтобы их сразу
 индексировать если индекса не хватает значит выпускаем меньше чтобы у нас не было выходящих страницы без индексации гугла». Остальные
@@ -217,7 +221,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22.5"
+VERSION = "1.22.7"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -1470,6 +1474,45 @@ def title_check(old, new, subdirs, host=""):
                         probs.append((p, hst, url, f"у марки / производителя ЭБУ город в {what} — город ставят только основные "
                                                    f"услуги, иначе марка перебивает их в поиске: «{s}»"))
     return probs
+
+
+H1_PREFIX = "h1:"
+
+
+def h1_check(old, new, subdirs, host=""):
+    """1.22.7 (Олег 20.12: «сделаем правилом ничего не менять либо если что-то изменилось восстанавливать»): у существующей
+    страницы поменялись слова в H1, а у главной — ещё и title → красный. Разрешение — строка «h1:/адрес | дата | слово Олега»."""
+    ofiles, nfiles = old.files(), new.files()
+    tok = lambda src, files, p: files[p] if files[p] is not None else src.token(p)
+    roots = {p: split_root(p, subdirs) for p in nfiles if p.endswith(".html") and p in ofiles}
+    touched = [p for p, v in roots.items() if v and tok(old, ofiles, p) != tok(new, nfiles, p)]
+    new.prefetch(touched)
+    old.prefetch(touched)
+    words = lambda s: re.sub(r"[^0-9a-zа-яёәғқңөұүһі]+", " ", (s or "").lower()).strip()
+    probs = []
+    for p in touched:
+        hst, url = roots[p][0] or host, url_of(roots[p][1])
+        o, n = old.read(p), new.read(p)
+        pairs = [("H1", _h1_desc(o)[0], _h1_desc(n)[0])]
+        if url in ("/", ""):
+            pairs.append(("title", _title_of(o), _title_of(n)))
+        for what, a, b in pairs:
+            if a and words(a) != words(b):
+                probs.append((p, hst, url, f"{what} был «{a}», стал «{b or 'пусто'}»"))
+    return probs
+
+
+def render_h1(probs, allowed, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ заголовок, разрешено словом Олега: {(hst + url) if hst else url} — {why} — {ok}")
+    if not probs:
+        L.append("ЗАГОЛОВКИ H1 ПРЕЖНИЕ ✅" if not md else "Заголовки H1 прежние.")
+        return "\n".join(L)
+    L.append(f"ПОМЕНЯЛСЯ ЗАГОЛОВОК ❌ — {len(probs)}. Не публиковать (Олег 20.12: ничего не менять, изменилось — восстановить): вернуть прежний.")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
 
 
 def render_titles(probs, allowed, md=False):
@@ -3778,13 +3821,13 @@ def render_phones(res, allowed, md=False):
 
 
 def phone_reg_build(src_spec, out_path):
-    """Реестр номеров из avtoelektrik-src: src/marshruty.json (мастера эталона) + sites/*/project.json (phone, phone2,
+    """Реестр номеров из avtoelektrik-src: src/assistant-routing.json (мастера эталона) + sites/*/project.json (phone, phone2,
     whatsapp, niche.page_contacts). Мастера с общим номером склеиваются. -> (мастеров, сайтов)."""
     import datetime
     import json
     src = make_source(src_spec)
     names = src.all_files() if hasattr(src, "all_files") else set(src.files())
-    want = sorted(p for p in names if p == "src/marshruty.json" or re.fullmatch(r"sites/[^/]+/project\.json", p))
+    want = sorted(p for p in names if p == "src/assistant-routing.json" or re.fullmatch(r"sites/[^/]+/project\.json", p))
     groups, sites, ignore = [], {}, set()
 
     def add(nums, who, site):
@@ -3798,10 +3841,12 @@ def phone_reg_build(src_spec, out_path):
         if not data:
             continue
         d = json.loads(data.decode("utf-8"))
-        if p == "src/marshruty.json":
+        if p == "src/assistant-routing.json":
             ignore |= {x for x in (phone_norm(n) for n in d.get("phone_examples", [])) if x}
             for key, m in (d.get("masters") or {}).items():
-                for s in [k for k, v in (d.get("sites") or {}).items() if key in v.get("masters", [])]:
+                # с 12.12 мастера сайта — в routes {направление: {master, page}}, раньше — списком masters
+                for s in [k for k, v in (d.get("sites") or {}).items() if key in v.get("masters", [])
+                          or key in {r.get("master") for r in (v.get("routes") or {}).values()}]:
                     add([m.get("phone", "")], m.get("name", ""), s)
                     if key == "oleg":
                         oleg = phone_norm(m.get("phone", ""))
@@ -3834,7 +3879,7 @@ def phone_reg_build(src_spec, out_path):
         else:
             merged.append([set(g[0]), set(g[1]), set(g[2])])
     out = {"_": "Реестр наших номеров для гейта 1.22 «чужой номер на странице». Собирается из avtoelektrik-src: "
-                "src/marshruty.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json "
+                "src/assistant-routing.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json "
                 "--new <avtoelektrik-src>@origin/main или text_loss_gate_sync.py --phones-refresh). Руками не править.",
            "built": datetime.date.today().isoformat(),
            "masters": [{"who": " / ".join(sorted(x for x in w if re.search("[А-Яа-яЁё]", x)) or sorted(w)), "phones": sorted(n),
@@ -4023,6 +4068,110 @@ def render_anchors(res, allowed, md=False):
         L.append(li + f"{a(hst, url)} — {why}  [{p}]")
     if len(res["red"]) > 200:
         L.append(f"  … и ещё {len(res['red']) - 200}")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- внешние ссылки без новой вкладки (1.22.6, 17.12)
+# ⚠ не блокирует. Правило Олега 16.12: ссылка на другой домен открывается в новой вкладке (target="_blank" rel="noopener"), чтобы наш сайт
+# у клиента не закрылся. Считаем по <a href="http(s)://…">/«//…» вне <script>/<style>/<textarea>/<title>/комментариев; свой домен — по canonical
+# страницы (иначе по папке/--host), www. и new. — свои. Большие сайты (> ANCHOR_FULL_MAX страниц, help) — только новые и изменённые страницы.
+_EXT_RAW = re.compile(rb"<!--.*?-->|<(script|style|textarea|title)\b[^>]*>.*?</\1\s*>", re.I | re.S)
+_EXT_A = re.compile(rb"<a(?=[\s/>])((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", re.I)
+_EXT_ATTR = re.compile(rb"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+_EXT_CANON = re.compile(rb"""<link\b[^>]*\brel\s*=\s*["']?canonical["']?[^>]*\bhref\s*=\s*["']([^"']+)["']|<link\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*\brel\s*=\s*["']?canonical""", re.I)
+
+
+def _ext_host(u):
+    from urllib.parse import urlsplit
+    u = html.unescape(u or "").strip()
+    if not re.match(r"(?i)^(?:https?:)?//", u):
+        return None
+    try:
+        return re.sub(r"^www\.", "", (urlsplit(u if not u.startswith("//") else "https:" + u).hostname or "").lower()) or None
+    except ValueError:
+        return None
+
+
+def ext_missing(raw, host_hint=""):
+    """-> [(href, host)] внешних ссылок страницы без target="_blank"."""
+    raw = raw or b""
+    own = set()
+    m = _EXT_CANON.search(raw)
+    for u in ((m.group(1) or m.group(2)).decode("utf-8", "replace"),) if m else ():
+        h = _ext_host(u)
+        if h:
+            own |= {h, "new." + h}
+    if host_hint:
+        h = re.sub(r"^www\.", "", host_hint.lower())
+        own |= {h, "new." + h}
+    out, i = [], 0
+    parts = []
+    for rm in _EXT_RAW.finditer(raw):
+        parts.append(raw[i:rm.start()])
+        i = rm.end()
+    parts.append(raw[i:])
+    for part in parts:
+        for am in _EXT_A.finditer(part):
+            at = {}
+            for x in _EXT_ATTR.finditer(am.group(1)):
+                k = x.group(1).decode("utf-8", "replace").lower()
+                if k not in at:
+                    v = x.group(2) if x.group(2) is not None else (x.group(3) if x.group(3) is not None else x.group(4))
+                    at[k] = (v or b"").decode("utf-8", "replace")
+            if "href" not in at:
+                continue
+            h = _ext_host(at["href"])
+            if h is None or h in own:
+                continue
+            if at.get("target", "").strip().lower() != "_blank":
+                out.append((html.unescape(at["href"]), h))
+    return out
+
+
+def ext_check(old, new, subdirs, host=""):
+    """-> dict(pages=[(путь, хост, адрес, [(href, host)…])], total=N, checked=N, notes=[])."""
+    res = dict(pages=[], total=0, checked=0, notes=[])
+    nfiles = new.files()
+    npg = _site_pages(nfiles, subdirs, host)
+    paths = sorted(npg)
+    if len(paths) > ANCHOR_FULL_MAX:
+        ofiles = old.files()
+
+        def tok(src, files, p):
+            return files[p] if files[p] is not None else src.token(p)
+        paths = [p for p in paths if p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p)]
+        res["notes"].append(f"{len(npg)} страниц — внешние ссылки проверяются только на новых и изменённых ({len(paths)})")
+    new.prefetch(paths)
+    for p in paths:
+        _pre, hst, url = npg[p]
+        res["checked"] += 1
+        bad = ext_missing(new.read(p), hst if "." in (hst or "") else "")
+        if bad:
+            res["pages"].append((p, hst, url, bad))
+            res["total"] += len(bad)
+    return res
+
+
+def render_ext(res, md=False):
+    L = [""]
+    li = "- " if md else "  "
+    for x in res["notes"]:
+        L.append("⚠ " + x)
+    if not res["pages"]:
+        L.append("ВНЕШНИЕ ССЫЛКИ — ВСЕ В НОВОЙ ВКЛАДКЕ ✅" + (f" (страниц {res['checked']})" if res["checked"] else "")
+                 if not md else f"Внешние ссылки — все в новой вкладке (страниц {res['checked']}).")
+        return "\n".join(L)
+    hosts = {}
+    for _p, _h, _u, bad in res["pages"]:
+        for _href, h in bad:
+            hosts[h] = hosts.get(h, 0) + 1
+    L.append(f"⚠ Внимание (не блокирует): внешних ссылок без target=\"_blank\" — {res['total']} на {len(res['pages'])} стр. "
+             "(правило Олега 16.12: ссылка на другой домен — в новой вкладке; чинится в движке, tools/ext_links.py). Домены: "
+             + ", ".join(f"{h} ×{n}" for h, n in sorted(hosts.items(), key=lambda kv: -kv[1])[:8]))
+    for _p, hst, url, bad in res["pages"][:10]:
+        L.append(li + f"{(hst + url) if hst else url} — {len(bad)}: {bad[0][0][:90]}")
+    if len(res["pages"]) > 10:
+        L.append(f"  … и ещё {len(res['pages']) - 10} стр.")
     return "\n".join(L)
 
 
@@ -4312,15 +4461,22 @@ def main(argv=None):
         (anc_ok.append((p, hst, url, why, ok)) if ok else keep.append((p, hst, url, why)))
     anc_res["red"] = keep
     anc = anc_res["red"]
+    h1p, h1_ok = [], []
+    for p, hst, url, why in h1_check(old, new, subdirs, args.host):
+        keys, pref = page_keys(p, hst, url), norm_key(H1_PREFIX)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(pref) and e[0][len(pref):].strip("/ ") in [k.strip("/ ") for k in keys]), None)
+        (h1_ok.append((p, hst, url, why, ok)) if ok else h1p.append((p, hst, url, why)))
+    ext_res = ext_check(old, new, subdirs, args.host)     # 1.22.6: ⚠ внешние ссылки без новой вкладки (код выхода не меняет)
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     sub_bad = subdir_check(new, subdirs)
     text = (render_subdirs(sub_bad) + render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
-            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok)
+            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok) + render_h1(h1p, h1_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
             + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes)
-            + render_std(std_res, std_ok) + render_phones(phn_res, phn_ok) + render_anchors(anc_res, anc_ok))
+            + render_std(std_res, std_ok) + render_phones(phn_res, phn_ok) + render_anchors(anc_res, anc_ok)
+            + render_ext(ext_res))
     print(text)
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
@@ -4331,6 +4487,7 @@ def main(argv=None):
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
+                  + render_h1(h1p if ml > 2 else h1p[:40], h1_ok, md=True)
                   + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
                   + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True)
                   + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True)
@@ -4341,14 +4498,15 @@ def main(argv=None):
                   + render_reach(rch if ml > 2 else rch[:40], rch_ok, rch_long if ml > 2 else rch_long[:20], rch_notes, md=True)
                   + render_std(std_res, std_ok, md=True)
                   + render_phones(phn_res, phn_ok, md=True)
-                  + render_anchors(anc_res, anc_ok, md=True))
+                  + render_anchors(anc_res, anc_ok, md=True)
+                  + render_ext(ext_res, md=True))
             if len(md) <= 55000:
                 break
         if len(md) > 60000:
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc or sub_bad) else 0
+    return 1 if (bad or idx or ast or ico or ttl or h1p or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc or sub_bad) else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):

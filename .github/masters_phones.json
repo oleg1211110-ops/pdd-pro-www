@@ -1,6 +1,6 @@
 {
- "_": "Реестр наших номеров для гейта 1.22 «чужой номер на странице». Собирается из avtoelektrik-src: src/marshruty.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json --new <avtoelektrik-src>@origin/main или text_loss_gate_sync.py --phones-refresh). Руками не править.",
- "built": "2026-12-14",
+ "_": "Реестр наших номеров для гейта 1.22 «чужой номер на странице». Собирается из avtoelektrik-src: src/assistant-routing.json + sites/*/project.json (python tools/text_loss_gate.py --phones-build tools/masters_phones.json --new <avtoelektrik-src>@origin/main или text_loss_gate_sync.py --phones-refresh). Руками не править.",
+ "built": "2026-12-19",
  "masters": [
   {
    "who": "Олег",
@@ -15,6 +15,141 @@
    "who": "Макс",
    "phones": [
     "77011311163"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Альмахан",
+   "phones": [
+    "77019116911"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Данил",
+   "phones": [
+    "77021662432"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Айдар",
+   "phones": [
+    "77771010708"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Михаил",
+   "phones": [
+    "77019987045"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Дмитрий",
+   "phones": [
+    "77007732464"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Бауыржан",
+   "phones": [
+    "77087718050"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Арсен",
+   "phones": [
+    "77076667071"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Антон",
+   "phones": [
+    "77712222267"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Денис",
+   "phones": [
+    "77012505631"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Александр",
+   "phones": [
+    "77078502019"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Вадим",
+   "phones": [
+    "77470951153"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Евгений",
+   "phones": [
+    "77783034731"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Сергей",
+   "phones": [
+    "77011104455"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Виктор",
+   "phones": [
+    "77019800617"
+   ],
+   "sites": [
+    "mir-auto.kz"
+   ]
+  },
+  {
+   "who": "Роман",
+   "phones": [
+    "77021113003"
    ],
    "sites": [
     "mir-auto.kz"
@@ -69,8 +204,7 @@
   {
    "who": "Михаил",
    "phones": [
-    "77072635520",
-    "77477008250"
+    "77072635520"
    ],
    "sites": [
     "remont-akpp-almaty.kz"
@@ -175,11 +309,40 @@
   "mir-auto.kz": {
    "main": "77011311163",
    "pages": {
-    "/vskrytie-avto-astana": "77011311163",
+    "/vskrytie-avto-astana": "77019116911",
     "/otogrev-gruzovyh-avto-astana": "77011311163",
-    "/zamena-zamka": "77011311163",
+    "/zamena-zamka": "77019116911",
     "/prikurit-i-zavesti-avto-astana": "77011311163",
-    "/news": "77011311163"
+    "/news": "77011311163",
+    "/kursy-avtoelektrika-astana": "77021662432",
+    "/kursy-avtodiagnostiki-astana": "77021662432",
+    "/kursy-remonta-ebu-astana": "77021662432",
+    "/news/gde-vyuchitsya-na-avtoelektrika-v-astane": "77021662432",
+    "/avtoelektrik-astana": "77021662432",
+    "/ogranichitel-skorosti-astana": "77021662432",
+    "/remont-startera-astana": "77021662432",
+    "/remont-generatora-astana": "77021662432",
+    "/chistka-drosselnoj-zaslonki-astana": "77021662432",
+    "/remont-paneli-priborov-astana": "77021662432",
+    "/remont-ebu-astana": "77021662432",
+    "/remont-immobilaizera": "77021662432",
+    "/remont-airbag-astana": "77021662432",
+    "/kompyuternaya-diagnostika-astana": "77021662432",
+    "/diagnostika-avto-pered-pokupkoj-astana": "77021662432",
+    "/evakuator-astana": "77771010708",
+    "/zamena-masla-astana": "77019987045",
+    "/shinomontazh-astana": "77007732464",
+    "/akkumulyatory-s-dostavkoj-astana": "77087718050",
+    "/tonirovka-astana": "77076667071",
+    "/ustanovka-signalizacii-astana": "77712222267",
+    "/remont-avtokondicionera-astana": "77012505631",
+    "/razval-shozhdenie-astana": "77078502019",
+    "/remont-far-astana": "77470951153",
+    "/motorist-astana": "77783034731",
+    "/zamena-grm-astana": "77783034731",
+    "/remont-hodovoj-astana": "77011104455",
+    "/remont-scepleniya-mkpp-astana": "77019800617",
+    "/remont-rulevoj-rejki-astana": "77021113003"
    }
   },
   "oneservice.kz": {
