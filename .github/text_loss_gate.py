@@ -33,6 +33,8 @@
     /remont-startera/ | 2026-12-04 | слово Олега: «да, этот дубль убираем» до 120 слов
 Страница — адрес (/x/ или mir-auto.kz/x/) или путь файла (site/x/index.html). Строка без даты или без «слово Олега:» НЕ действует.
 Файл пишется ТОЛЬКО по «да» Олега: ни одна сессия и ни один скрипт сам туда ничего не добавляет.
+Срок (1.22.11): строка на ПОТЕРЮ (текст, картинки, размеры, WebP, ссылки, удалённые файлы, переходы 301, подтверждение в поисковиках)
+действует 3 суток от своей даты; дольше — только с пометкой в строке «действует до ГГГГ-ММ-ДД». Постоянные строки срока не имеют (ниже).
 
 Индексация (1.4, Олег 06.12.2026: «перед публикацией всех моментов обязательно проверять чтобы было индексирование
 разрешено»): тем же запуском — страница была открыта для поиска и стала noindex; со страницы пропал счётчик Google или Яндекса
@@ -178,6 +180,26 @@ telephone или видимый текст <main> несут номер ДРУГ
 docs/text-loss-ok.txt она записана (avtoelektrik-pro-www → эталон, avtoelektrik-app → help, pdd-pro-www → pdd); в sites-www вместо
 домена можно папку (oneservice/…); в общем файле avtoelektrik-src строка без домена не действует (⚠ со счётом). Файл исключений репо
 источника читается и из git-коммита (клон без рабочего дерева). Ключ страницы — «<сайт>::<адрес>».
+Версия 1.22.11 (23.12.2026, «Главная»): разрешение на потерю — со сроком. Повод: 23.12 на shinomontazh-almaty.kz в одной выкладке ушли 13–15
+картинок на четырёх страницах, гейт прошёл зелёным «разрешено словом Олега» — по строкам от 18 и 19.12 про другое (убрали /app/, сняли баннер).
+(а) Срочные — «было → стало меньше», одна выкладка: текст, исчезнувшая страница, картинки, размеры, WebP, ссылки, ссылка на удалённый файл,
+пропавший 301 и 301 в 404, файл/тег подтверждения в поисковиках. Действуют 3 суток от даты строки (18.12 → по 21.12 включительно) или до дня
+из пометки «действует до ГГГГ-ММ-ДД» (именно так и вне кавычек «»). Сверяем с датой проверяемого коммита (--repo, «репо@коммит»), у папки — с сегодняшней;
+дни — по Алматы. Просроченная не прощает: «старое разрешение от <дата> не действует: <страница>». Дата не разобрана или из будущего — не действует.
+(б) Постоянные — решение о странице, срока нет, работают как раньше: h1:, desc:, готовность:, стандарт:, номер:, якорь:, лимит-новых:; обычная строка
+страницы — для закрытия от поиска, счётчика (со словом про счётчик), значка, title, меню, кнопок, сироты, дубля, услуги вне меню.
+(в) У каждого разрешения в отчёте — про что оно («ссылка на …», «картинок …», «до N слов»); нет слов про то, что пропало, — ⚠ «про то ли разрешение».
+(г) Самопроверка: python tools/text_loss_gate.py --self-test (без сети и Chrome).
+(д) Закрытие от поиска прощает только строка со словом про закрытие (noindex, закрыта, индекс, поиск): 23.12 обычные строки
+«убрали /app/» были у 352 страниц из 388 и простили бы любой noindex. (е) Разрешение на переход 301 в общем прогоне sites-www
+(Action, */site) теперь находит домен: раньше такие строки там не срабатывали.
+Версия 1.22.9 (21.12.2026, «Главная»): файл подтверждения (google<hex>.html, yandex_<hex>.html, BingSiteAuth.xml) есть в старой сборке —
+в новой он должен совпадать байт в байт, иначе красный «файл подтверждения изменён: <путь>» (проход скорости site_new.speed_pass дописывал
+в них <style id="sp-cv">; движок теперь такие файлы не трогает, гейт держит это). Остальное — как в 1.22.8.
+Версия 1.22.10 (21.12.2026, «Главная»; Олег 21.12: «Ссылка на баллады получается какая-то длинная двойная нужно сделать её более
+компактной и также все остальные ссылки проверь чтобы двойного не было текста»): кнопка «Поделиться» (t.me/share, wa.me, vk.com/share.php,
+x.com/intent/tweet, facebook sharer) сменила только подпись в адресе, а делится той же страницей (тот же адрес в url=/u=/text=), и на
+странице есть новая такая же кнопка — это не «пропали ссылки». Кнопка исчезла совсем или делится другим адресом — красный, как раньше.
 Версия 1.22.6 (17.12.2026, «Главная»; Олег 16.12 «Да конечно», совет Сергея 24.11): ⚠ (не красное, код выхода не меняется — как с телефонами 16.12:
 «гейт не меняем, предупреждения оставляем») — внешняя ссылка (другой домен: WhatsApp, карты, отзывы, магазины приложений, наши help/эталон/OneService)
 без target="_blank". Свой домен (из canonical страницы; www. и new. — свои), tel:/mailto:/якоря/относительные, ссылки в <script>/<style> не считаются.
@@ -211,6 +233,7 @@ gibridy-research. (б) Ссылка на несуществующий якорь
 Версия 1.5 (07.12.2026); 1.4 (06.12.2026): 1.1 — CRLF не изменение; 1.2 — guard() для публикаторов и --host; 1.3 — полный список страниц в начале, отчёт для issue укладывается в лимит. Копия лежит в .github/text_loss_gate.py каждого репо сайта (секретов нет); обновлять копии — cp tools/text_loss_gate.py.
 """
 import argparse
+import datetime
 import fnmatch
 import hashlib
 import html
@@ -221,7 +244,7 @@ import sys
 import time
 from html.parser import HTMLParser
 
-VERSION = "1.22.7"
+VERSION = "1.22.11"
 DEFAULT_MIN_WORDS = 25
 DEFAULT_MIN_PCT = 3.0
 OK_FILE_REL = "docs/text-loss-ok.txt"
@@ -631,7 +654,7 @@ def _ok_bind(key, owner):
     """Ключ строки -> «[префикс]<сайт>::<адрес>» или None (строка без домена в общем файле: не к чему привязать)."""
     global _OK_PREFIXES
     if _OK_PREFIXES is None:
-        _OK_PREFIXES = [norm_key(x) for x in (READY_PREFIX, STD_PREFIX, PHONE_PREFIX, ANCHOR_PREFIX)]
+        _OK_PREFIXES = [norm_key(x) for x in (READY_PREFIX, STD_PREFIX, PHONE_PREFIX, ANCHOR_PREFIX, H1_PREFIX, DESC_PREFIX)]
     if key.startswith(norm_key(NEW_OK_PREFIX)):        # лимит-новых: <сайт> — сайт и так назван в строке
         return key
     pref = next((x for x in _OK_PREFIXES if key.startswith(x)), "")
@@ -694,6 +717,136 @@ def load_ok(files, texts=()):
                 seen_w.add(w)
                 warns.append(w)
     return entries, warns
+
+
+# 1.22.11 (23.12): у строк на потерю — срок. Строка страницы не знает, про что она, поэтому 360 строк «убрали /app/» от 18.12 прощали бы
+# любую следующую потерю на всех страницах мастеров. Потеря — событие одной выкладки: вышла — и разрешение больше не нужно.
+OK_DAYS = 3
+OK_URGENT = {"text", "img", "dims", "webp", "links", "dead", "redir", "r404", "verify"}      # остальное — постоянное, срок не смотрим
+_OK_UNTIL = re.compile(r"действует\s+до\s+(\d{4}-\d{2}-\d{2})(?!\d)", re.I)
+_OK_QUOTE = re.compile(r"«[^»]*»")
+# слова в строке о том, что разрешено («ссылка на …», «картинок …», «убрано …»), — показать в отчёте
+_OK_ABOUT = re.compile(r"(?i)(?<![а-яёa-z])(?:(?:убра|ушл[аио]|удал[её]н|снят|пропал|заменен|закрыт)[а-яё]*\s|ссыл(?:ка|ки|ок)\b|картин(?:ка|ки|ок)\b|фото\b|баннер|"
+                       r"скриншот|отзывы?\b|webp\b|размеры\b|ролик|видео\b|переход\s+301|301\s*→|noindex)[^;,()|«»\n]{0,70}")
+_OK_LIMIT = re.compile(r"до\s+\d+\s+слов", re.I)
+# вид потери → какие слова должны быть в строке, чтобы она была похожа на разрешение именно этого (нет — ⚠, код выхода не меняет)
+_OK_PIC = (r"картин|фото|баннер|скриншот|снимк|рисун|изображ|webp|размер|обложк|знач[ок]|карточк|отзыв", "картинки")
+_OK_TOPIC = {
+    "img": _OK_PIC, "dims": _OK_PIC, "webp": _OK_PIC,
+    "links": (r"ссыл|меню|карточк|кнопк|номер|телефон|whatsapp|\btel\b|адрес|301|→", "ссылки"),
+    "dead": (r"ссыл|удал|убра|закры|301|→", "удалённый файл"),
+    "redir": (r"301|переход|адрес", "переход 301"), "r404": (r"301|переход|адрес", "переход 301"),
+    "verify": (r"подтвержд|вебмастер|gsc|search console", "подтверждение в поисковиках"),
+    "index": (r"noindex|закры|индекс|поиск", "закрытие от поиска"),
+    "icon": (r"знач[ок]|фавикон|favicon|иконк", "значок"), "title": (r"title|заголов|назван", "title"),
+    "menu": (r"меню", "меню"), "float": (r"кнопк|плеер|панел|шапк", "кнопки"),
+    "orphan": (r"сирот|ссыл|меню|хаб", "страницу без ссылок"), "reach": (r"меню|хаб", "меню и хаб"),
+    "dup": (r"дубл|title|description|описани", "одинаковые title/description"),
+}
+
+
+def _ok_date(s):
+    """Дата строки (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ) или None."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})|(\d{2})\.(\d{2})\.(\d{4})", s or "")
+    if not m:
+        return None
+    y, mo, d = m.group(1, 2, 3) if m.group(1) else m.group(6, 5, 4)
+    try:
+        return datetime.date(int(y), int(mo), int(d))
+    except ValueError:
+        return None
+
+
+def _almaty_day(ts):
+    """Секунды Unix -> день по Алматы (UTC+5): у раннера Actions часы по UTC, а дату в строку пишут по Алматы."""
+    return (datetime.datetime(1970, 1, 1) + datetime.timedelta(seconds=int(ts) + 5 * 3600)).date()
+
+
+def ok_day(new):
+    """На какой день смотрим срок строк: дата проверяемого коммита, а если «стало» — папка, сегодня."""
+    g = new.inner if isinstance(new, SubSource) else new
+    if isinstance(g, GitSource):
+        ts = _git(g.repo, "show", "-s", "--format=%ct", g.sha).stdout.decode().strip()
+        if ts.isdigit():
+            return _almaty_day(ts)
+    return _almaty_day(time.time())
+
+
+def ok_stale(e, day):
+    """Срочная строка e в день day: '' — действует, иначе почему нет."""
+    start = _ok_date(e[1])
+    if start is None:
+        return f"дата «{e[1]}» не разобрана"
+    if start > max(day, _almaty_day(time.time())) + datetime.timedelta(days=1):
+        return "дата строки ещё не наступила"
+    m = _OK_UNTIL.search(_OK_QUOTE.sub(" ", e[3]))        # в кавычках — цитата («скидка действует до …»), а не пометка
+    until = (_ok_date(m.group(1)) if m else None) or start + datetime.timedelta(days=OK_DAYS)
+    return "" if day <= until else f"действовало до {until:%d.%m.%Y}"
+
+
+def ok_about(text):
+    """Что именно разрешено — словами самой строки (сначала вне кавычек, потом и в них) + предел «до N слов»."""
+    got, lim = [], _OK_LIMIT.search(text)
+    for t in (_OK_QUOTE.sub(" «…» ", text), text):
+        for m in _OK_ABOUT.finditer(t):
+            s = re.split(r"\s[—–]\s|[.:]\s|\sдо\s\d+\sслов", re.sub(r"\s+", " ", m.group(0)))[0].strip(" .:—–-")
+            if " " in s and s.lower() not in [x.lower() for x in got]:
+                got.append(s)
+        if got:
+            break
+    return "; ".join((got[:3] or ["не сказано, что именно разрешено"]) + ([lim.group(0)] if lim else []))
+
+
+def ok_label(e, kind):
+    """Подпись разрешения для отчёта: про что строка, дата, слово Олега; ⚠, если про пропавшее в ней ни слова."""
+    out = f"[про: {ok_about(e[3])}] {e[1]}: {e[3]}"
+    rx, what = _OK_TOPIC.get(kind, ("", ""))
+    if rx and not re.search(rx, e[3], re.I):
+        out += f"  ⚠ в этой строке нет слов про {what} — проверьте, про то ли разрешение"
+    return out
+
+
+def ok_find(entries, keys, kind, day, stale=None, adr="", what="", loss=None):
+    """Строка исключений, которая прощает находку вида kind на странице с ключами keys -> подпись для отчёта или None.
+    Просроченные срочные не прощают; если другой не нашлось — записываются в stale {страница: ([(дата, строка, почему)], [что пропало])}."""
+    late = []
+    for e in entries:
+        if e[0] not in keys or (loss is not None and e[2] is not None and loss > e[2]):
+            continue
+        # 1.6: пропажу счётчика прощает только запись, где слово Олега — про счётчик (иначе, например, «да» на noindex страницы
+        # навсегда прикрывало бы и пропажу Метрики/GA4 на ней)
+        if kind == "counter" and not COUNTER_OK.search(e[3]):
+            continue
+        # 1.22.11: закрытие от поиска прощает только строка со словом про закрытие (иначе старое «да» на другое прикрыло бы noindex)
+        if kind == "index" and not re.search(_OK_TOPIC["index"][0], e[3], re.I):
+            continue
+        why = ok_stale(e, day) if kind in OK_URGENT else ""
+        if not why:
+            return ok_label(e, kind)
+        late.append((_ok_date(e[1]) or datetime.date.min, e, why))
+    if late and stale is not None:
+        rows, lost = stale.setdefault(adr, ([], []))
+        rows += [x for x in late if x not in rows]
+        lost += [what] if what not in lost else []
+    return None
+
+
+def render_stale(stale, md=False):
+    """Отдельной строкой — старые разрешения, которые раньше молча простили бы эту потерю (1.22.11)."""
+    if not stale:
+        return ""
+    L = ["", f"СТАРЫЕ РАЗРЕШЕНИЯ НЕ ДЕЙСТВУЮТ — {len(stale)} (срок {OK_DAYS} суток от даты строки или «действует до ГГГГ-ММ-ДД» в ней). Слово Олега "
+             f"про эту потерю есть — новая строка в {OK_FILE_REL}; нет — вернуть потерянное:"]
+    cut = lambda s, n: s if len(s) <= n else s[:n - 1] + "…"
+    for adr, (rows, lost) in sorted(stale.items())[:80]:
+        rows = sorted(rows, key=lambda x: x[0], reverse=True)          # свежее из старых — подробно, остальные — датами
+        _d, e, why = rows[0]
+        older = ", ".join(dict.fromkeys(x[1][1] for x in rows[1:]))
+        L.append(("- " if md else "  ") + f"старое разрешение от {e[1]} не действует: {adr} — {why}; сейчас: {cut('; '.join(lost), 220)}; та строка — "
+                 f"[про: {cut(ok_about(e[3]), 150)}] {cut(e[3], 130)}" + (f" (есть и старше: {older})" if older else ""))
+    if len(stale) > 80:
+        L.append(f"  … и ещё {len(stale) - 80}")
+    return "\n".join(L)
 
 
 def _run_site(args, old, new):
@@ -1477,6 +1630,7 @@ def title_check(old, new, subdirs, host=""):
 
 
 H1_PREFIX = "h1:"
+DESC_PREFIX = "desc:"
 
 
 def h1_check(old, new, subdirs, host=""):
@@ -1500,6 +1654,56 @@ def h1_check(old, new, subdirs, host=""):
             if a and words(a) != words(b):
                 probs.append((p, hst, url, f"{what} был «{a}», стал «{b or 'пусто'}»"))
     return probs
+
+
+_DESC_SHTAMP = re.compile(r"быстро|недорог|профессиональн|качествен|звони|срочно|оперативн|над[её]жн|лучши|опытн|доступн\w* цен|"
+                          r"выгодн|индивидуальн\w* подход|широк\w* спектр|любой сложност|обращайтесь|прямо сейчас|на высшем", re.I)
+
+
+def desc_check(old, new, subdirs, host=""):
+    """1.22.8 (Олег 20.12: «быстро, недорого, звони… изучите исправить все страницы все сайты»): у новой страницы или при смене
+    description — не пустой набор штампов (≥ 2), не короче 60 знаков, не оборван на полуслове → иначе красный. Прежние не трогаем.
+    Разрешение — строка «desc:сайт/адрес | дата | слово Олега». Закрытые (noindex) не смотрим."""
+    ofiles, nfiles = old.files(), new.files()
+    tok = lambda src, files, p: files[p] if files[p] is not None else src.token(p)
+    roots = {p: split_root(p, subdirs) for p in nfiles if p.endswith(".html")}
+    touched = [p for p, v in roots.items() if v and (p not in ofiles or tok(old, ofiles, p) != tok(new, nfiles, p))]
+    new.prefetch(touched)
+    old.prefetch([p for p in touched if p in ofiles])
+    probs = []
+    for p in touched:
+        hst, url = roots[p][0] or host, url_of(roots[p][1])
+        n = new.read(p)
+        if re.search(rb'<meta[^>]+name="robots"[^>]+noindex', n or b"", re.I):
+            continue
+        d = (_h1_desc(n)[1] or "").strip()
+        if p in ofiles and (_h1_desc(old.read(p))[1] or "").strip() == d:
+            continue
+        b = sorted({x.lower() for x in _DESC_SHTAMP.findall(re.sub(r"Звоните:? \+?[78][\d ()-]+", "", d))})
+        why = []
+        if len(d) < 60:
+            why.append(f"короткое ({len(d)} зн.)")
+        if len(b) >= 2:
+            why.append("штампы: " + ", ".join(b))
+        if len(d) >= 100 and re.search(r"[\w,–—-]$", d) and not re.search(r"\d$", d):
+            why.append("оборвано")
+        if why:
+            probs.append((p, hst, url, "; ".join(why) + f" — «{d[:160]}»"))
+    return probs
+
+
+def render_desc(probs, allowed, md=False):
+    L = [""]
+    for p, hst, url, why, ok in allowed:
+        L.append(f"✔ описание, разрешено: {(hst + url) if hst else url} — {why} — {ok}")
+    if not probs:
+        L.append("ОПИСАНИЯ ДЛЯ GOOGLE ПО ДЕЛУ ✅" if not md else "Описания (description) по делу.")
+        return "\n".join(L)
+    L.append(f"ПУСТОЕ ОПИСАНИЕ ДЛЯ GOOGLE ❌ — {len(probs)}. Не публиковать (Олег 20.12): пишем услугу, город, признаки, цену «от», "
+             "мастера — из текста страницы, без «быстро, недорого, звоните».")
+    for p, hst, url, why in probs[:200]:
+        L.append(("- " if md else "  ") + f"{(hst + url) if hst else url} — {why}  [{p}]")
+    return "\n".join(L)
 
 
 def render_h1(probs, allowed, md=False):
@@ -1702,6 +1906,8 @@ def verify_check(old, new, subdirs, host=""):
                     probs.append((f, hst, "/" + name, f"пропал файл подтверждения прав — слетит доступ: {who}"))
             elif _verify_ok(name, old.read_any(f) or b"") and not _verify_ok(name, new.read_any(f) or b""):
                 probs.append((f, hst, "/" + name, f"файл подтверждения прав испорчен (в нём больше нет кода): {who}"))
+            elif (old.read_any(f) or b"") != (new.read_any(f) or b""):      # 1.22.9: байт в байт
+                probs.append((f, hst, "/" + name, f"файл подтверждения изменён: {f} — должен совпадать байт в байт ({who})"))
         o, n = old.read_any(pre + "index.html"), new.read_any(pre + "index.html")
         if o and n:
             lost = {x.decode().lower() for x in _VERIFY_META.findall(o)} - {x.decode().lower() for x in _VERIFY_META.findall(n)}
@@ -2391,6 +2597,31 @@ def _norm_href(h):
     return h
 
 
+_SHARE_EP = re.compile(r"^https?://(?:www\.)?(t\.me/share/url|wa\.me/|api\.whatsapp\.com/send|vk\.com/share\.php|x\.com/intent/tweet|"
+                       r"twitter\.com/intent/tweet|facebook\.com/sharer/sharer\.php)\??", re.I)
+
+
+def _share_key(h):
+    """1.22.10: кнопка «Поделиться» → (сервис, каким адресом делится) или None. Адрес берём из url=/u=/text= (в text — первая ссылка)."""
+    m = _SHARE_EP.match(h)
+    if not m:
+        return None
+    from urllib.parse import urlsplit, parse_qs
+    q = parse_qs(urlsplit(h).query)
+    for k in ("url", "u", "text"):
+        for v in q.get(k, []):
+            u = re.search(r"https?://\S+", v)
+            if u:
+                return (m.group(1).lower(), u.group(0).rstrip("/"))
+    return None
+
+
+def _share_reformat(lost, gained):
+    """1.22.10: из lost — кнопки «Поделиться», у которых сменилась только подпись (та же страница, тот же сервис есть в gained)."""
+    now = {_share_key(g) for g in gained} - {None}
+    return {x for x in lost if _share_key(x) in now}
+
+
 _NEWS_PATH = re.compile(r"^/(novosti-i-rekomendatsii|novosti|news|stati|statyi|blog)/[^/]+$")
 
 
@@ -2606,6 +2837,10 @@ def assets_check(old, new, subdirs, host=""):
                 rotated.update(rot)
                 lost = [x for x in lost if x not in rot]
         if lost:
+            shr = _share_reformat(lost, nlinks - olinks)      # 1.22.10: «Поделиться» без двойного текста — не потеря
+            if shr:
+                lost = [x for x in lost if x not in shr]
+        if lost:
             show = ", ".join(lost[:5]) + (f" … и ещё {len(lost) - 5}" if len(lost) > 5 else "")
             probs.append((p, hst, url, f"пропали ссылки ({len(lost)}): {show}", "links"))
 
@@ -2641,7 +2876,7 @@ def assets_check(old, new, subdirs, host=""):
             nb = new.inner if isinstance(new, SubSource) else new
             if isinstance(nb, GitSource):
                 for d in sorted(ot):
-                    probs.append(((d + "/" if d else "") + "redirects*.conf", host, "/", "пропал файл переадресаций 301", "redir"))
+                    probs.append(((d + "/" if d else "") + "redirects*.conf", host or d, "/", "пропал файл переадресаций 301", "redir"))
             else:
                 notes.append("переходы 301 не проверены: рядом с новой сборкой нет файла переадресаций (redirects*.conf) — "
                              "сравните с клоном сайта, где он лежит")
@@ -2650,7 +2885,7 @@ def assets_check(old, new, subdirs, host=""):
             lost = sorted(x for x in _redirect_rules(ot) - newr if not _redirect_covered(x[0], x[1], newr))
             for d, key in lost:
                 src_url = key.split(" ", 1)[-1]
-                probs.append(((d + "/" if d else "") + "redirects*.conf", host, src_url,
+                probs.append(((d + "/" if d else "") + "redirects*.conf", host or d, src_url,
                               f"пропал переход 301 «{key}» — старый адрес начнёт отдавать 404", "redir"))
         # 1.19: переход 301 ведёт в 404 — красный только новое (правило появилось или его цель пропала в этой выкладке)
         nb = _redirect_dead(nt, nall, subdirs)
@@ -2660,7 +2895,7 @@ def assets_check(old, new, subdirs, host=""):
             if (d, s) in ob:
                 old_long.append(how)
             else:
-                probs.append(((d + "/" if d else "") + "redirects*.conf", host, s,
+                probs.append(((d + "/" if d else "") + "redirects*.conf", host or d, s,
                               f"переход 301 ведёт на несуществующую страницу (404): {how}", "r404"))
         if old_long:
             notes.append(f"давние переходы 301 → 404 ({len(old_long)}, выкладку не держат — починить 301 на нужную страницу): "
@@ -4202,19 +4437,17 @@ def addr(r):
     return (r["host"] + r["url"]) if r["host"] else r["url"]
 
 
-def apply_ok(rows, entries):
+def apply_ok(rows, entries, day, stale=None):
     allowed = []
     for r in rows:
         if not r["flagged"]:
             continue
         keys = page_keys(r["path"], r["host"], r["url"])
-        loss = r["old"] - r["new"]
-        for key, date, limit, text, f, n in entries:
-            if key in keys and (limit is None or loss <= limit):
-                r["flagged"] = False
-                r["ok"] = f"{date}: {text}"
-                allowed.append(r)
-                break
+        what = "страница исчезла" if r["kind"] == "gone" else f"текст {r['old']} → {r['new']} слов"
+        ok = ok_find(entries, keys, "text", day, stale, addr(r), what, loss=r["old"] - r["new"])
+        if ok:
+            r["flagged"], r["ok"] = False, ok
+            allowed.append(r)
     return allowed
 
 
@@ -4301,6 +4534,7 @@ def main(argv=None):
         pass
     ap = argparse.ArgumentParser(description="Гейт потерь видимого текста между двумя версиями сайта",
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap.add_argument("--self-test", action="store_true", help="самопроверка сроков исключений на маленьком сайте во временной папке (1.22.11)")
     ap.add_argument("--old", help="папка | путь_к_репо@коммит | …::подпапка — как было")
     ap.add_argument("--new", help="папка | путь_к_репо@коммит | …::подпапка — как стало")
     ap.add_argument("--repo", help="короткая запись: репо, сравнить --base с --head")
@@ -4329,6 +4563,8 @@ def main(argv=None):
     ap.add_argument("--max-pages", type=int, default=60, help="сколько страниц подробно печатать (остальные — списком)")
     args = ap.parse_args(argv)
 
+    if args.self_test:
+        return self_test()
     if args.dups_report:
         if not args.new:
             ap.error("--dups-report требует --new")
@@ -4371,7 +4607,9 @@ def main(argv=None):
             return {x.strip() for x in t.splitlines() if x.strip() and not x.strip().startswith("#")}
         if _entries(old_g) != _entries(new_g):
             ok_note = f"в этом диапазоне менялся {OK_FILE_REL}: проверьте, что каждая запись — со словом Олега"
-    allowed = apply_ok(rows, entries)
+    day, stale = ok_day(new), {}
+    word = lambda x, kind, what="": ok_find(entries, page_keys(*x[:3]), kind, day, stale, (x[1] + x[2]) if x[1] else x[2], what or x[3])
+    allowed = apply_ok(rows, entries, day, stale)
 
     bad = [r for r in rows if r["flagged"]]
     idx, idx_ok = [], []
@@ -4383,65 +4621,52 @@ def main(argv=None):
         if hlp and why == HELP_WHY_CLOSED and url not in hlp[0]:     # чистка help: закрывать вне списка разрешено
             idx_ok.append((p, hst, url, why, HELP_CLEANUP_OK))
             continue
-        keys = page_keys(p, hst, url)
-        # 1.6: пропажу счётчика прощает только запись, где слово Олега — про счётчик (иначе, например, «да» на noindex страницы
-        # навсегда прикрывало бы и пропажу Метрики/GA4 на ней)
-        cnt = why.startswith(COUNTER_WHY)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys and (not cnt or COUNTER_OK.search(e[3]))), None)
+        ok = word((p, hst, url, why), "counter" if why.startswith(COUNTER_WHY) else "index")
         (idx_ok.append((p, hst, url, why, ok)) if ok else idx.append((p, hst, url, why)))
     ast, ast_ok = [], []
     ast_all, ast_notes = assets_check(old, new, subdirs, args.host)
     for p, hst, url, why, kind in ast_all:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), kind)
         (ast_ok.append((p, hst, url, why, kind, ok)) if ok else ast.append((p, hst, url, why, kind)))
     ico, ico_ok = [], []
     for p, hst, url, why in icon_check(old, new, subdirs, args.host):
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "icon")
         (ico_ok.append((p, hst, url, why, ok)) if ok else ico.append((p, hst, url, why)))
     ttl, ttl_ok = [], []
     for p, hst, url, why in title_check(old, new, subdirs, args.host):
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "title")
         (ttl_ok.append((p, hst, url, why, ok)) if ok else ttl.append((p, hst, url, why)))
     tpl, tpl_long = tpl_check(old, new, subdirs, args.host)     # исключения Олега на потери шаблон не прощают — только TPL_KNOWN
     mnu, mnu_ok = [], []
     mnu_all, mnu_note, mnu_n = menu_check(old, new, subdirs, args.host)
     for p, hst, url, why in mnu_all:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "menu")
         (mnu_ok.append((p, hst, url, why, ok)) if ok else mnu.append((p, hst, url, why)))
     flt, flt_ok = [], []
     flt_all, flt_note, flt_n = float_check(old, new, subdirs, args.host)
     for p, hst, url, why in flt_all:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "float")
         (flt_ok.append((p, hst, url, why, ok)) if ok else flt.append((p, hst, url, why)))
     orp, orp_ok = [], []
     orp_red, orp_long = orphan_check(old, new, subdirs, args.host)
     for p, hst, url, why in orp_red:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "orphan")
         (orp_ok.append((p, hst, url, why, ok)) if ok else orp.append((p, hst, url, why)))
     vrf, vrf_ok = [], []
     vrf_all, vrf_notes = verify_check(old, new, subdirs, args.host)
     for p, hst, url, why in vrf_all:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "verify")
         (vrf_ok.append((p, hst, url, why, ok)) if ok else vrf.append((p, hst, url, why)))
     rch, rch_ok = [], []
     rch_red, rch_long, rch_notes = reach_check(old, new, subdirs, args.host)
     for p, hst, url, why in rch_red:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "reach")
         (rch_ok.append((p, hst, url, why, ok)) if ok else rch.append((p, hst, url, why)))
     nwi_res = newidx_check(old, new, subdirs, args.host)
     dup_red, dup_yellow, dup_notes = dup_check(old, new, subdirs, args.host)
     dup, dup_ok = [], []
     for p, hst, url, why in dup_red:
-        keys = page_keys(p, hst, url)
-        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0] in keys), None)
+        ok = word((p, hst, url, why), "dup")
         (dup_ok.append((p, hst, url, why, ok)) if ok else dup.append((p, hst, url, why)))
     rdy_rows = ready_check(old, new, subdirs, args.host, nwi_res)
     rdy_ok = ready_apply_ok(rdy_rows, entries)
@@ -4466,12 +4691,17 @@ def main(argv=None):
         keys, pref = page_keys(p, hst, url), norm_key(H1_PREFIX)
         ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(pref) and e[0][len(pref):].strip("/ ") in [k.strip("/ ") for k in keys]), None)
         (h1_ok.append((p, hst, url, why, ok)) if ok else h1p.append((p, hst, url, why)))
+    dsc, dsc_ok = [], []
+    for p, hst, url, why in desc_check(old, new, subdirs, args.host):
+        keys, pref = page_keys(p, hst, url), norm_key(DESC_PREFIX)
+        ok = next((f"{e[1]}: {e[3]}" for e in entries if e[0].startswith(pref) and e[0][len(pref):].strip("/ ") in [k.strip("/ ") for k in keys]), None)
+        (dsc_ok.append((p, hst, url, why, ok)) if ok else dsc.append((p, hst, url, why)))
     ext_res = ext_check(old, new, subdirs, args.host)     # 1.22.6: ⚠ внешние ссылки без новой вкладки (код выхода не меняет)
     nwi_plan, nwi_notes, nwi_ladder = newidx_plan(nwi_res, args, entries, old, new, subdirs)
     nwi_text, nwi = render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder)
     sub_bad = subdir_check(new, subdirs)
-    text = (render_subdirs(sub_bad) + render(rows, stats, args, allowed, warns, ok_note, old, new) + nwi_text + render_index(idx, idx_ok)
-            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok) + render_h1(h1p, h1_ok)
+    text = (render_subdirs(sub_bad) + render(rows, stats, args, allowed, warns, ok_note, old, new) + render_stale(stale) + nwi_text + render_index(idx, idx_ok)
+            + render_assets(ast, ast_ok, ast_notes) + render_icons(ico, ico_ok) + render_titles(ttl, ttl_ok) + render_h1(h1p, h1_ok) + render_desc(dsc, dsc_ok)
             + render_orphans(orp, orp_ok, orp_long) + render_tpl(tpl, tpl_long) + render_menu(mnu, mnu_ok, mnu_note, mnu_n)
             + render_float(flt, flt_ok, flt_note, flt_n) + render_dups(dup, dup_ok, dup_yellow, dup_notes)
             + render_ready(rdy_rows, rdy_ok) + render_verify(vrf, vrf_ok, vrf_notes) + render_reach(rch, rch_ok, rch_long, rch_notes)
@@ -4481,13 +4711,13 @@ def main(argv=None):
     if args.md:
         for ml in (args.md_max_lines, 4, 2, 0):      # у GitHub лимит ~65 тыс. знаков на issue: уменьшаем подробности, список страниц остаётся
             args.md_max_lines = min(args.md_max_lines, ml)
-            md = (render_subdirs(sub_bad, md=True) + render(rows, stats, args, allowed, warns, ok_note, old, new, md=True)
+            md = (render_subdirs(sub_bad, md=True) + render(rows, stats, args, allowed, warns, ok_note, old, new, md=True) + render_stale(stale, md=True)
                   + render_newidx(nwi_res, nwi_plan, entries, nwi_notes, nwi_ladder, md=True)[0]
                   + render_index(idx, idx_ok, md=True)
                   + render_assets(ast if ml > 2 else ast[:40], ast_ok, ast_notes, md=True)
                   + render_icons(ico if ml > 2 else ico[:40], ico_ok, md=True)
                   + render_titles(ttl if ml > 2 else ttl[:40], ttl_ok, md=True)
-                  + render_h1(h1p if ml > 2 else h1p[:40], h1_ok, md=True)
+                  + render_h1(h1p if ml > 2 else h1p[:40], h1_ok, md=True) + render_desc(dsc if ml > 2 else dsc[:40], dsc_ok, md=True)
                   + render_orphans(orp if ml > 2 else orp[:40], orp_ok, orp_long if ml > 2 else orp_long[:20], md=True)
                   + render_tpl(tpl if ml > 2 else tpl[:40], tpl_long if ml > 2 else tpl_long[:20], md=True)
                   + render_menu(mnu, mnu_ok, mnu_note, mnu_n, md=True)
@@ -4506,7 +4736,119 @@ def main(argv=None):
             md = md[:60000] + "\n\n… (отчёт обрезан, полный — в логе запуска Action)"
         with open(args.md, "w", encoding="utf-8") as fh:
             fh.write(md + "\n")
-    return 1 if (bad or idx or ast or ico or ttl or h1p or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc or sub_bad) else 0
+    return 1 if (bad or idx or ast or ico or ttl or h1p or dsc or orp or tpl or mnu or flt or nwi or dup or rdy or vrf or rch or std or phn or anc or sub_bad) else 0
+
+
+def self_test():
+    """--self-test (1.22.11): сроки исключений. Маленький сайт «было / стало» во временной папке гоняется через main() целиком, как перед
+    выкладкой; даты строк — от сегодняшнего дня. Код 0 — все случаи сошлись, 2 — нет."""
+    import contextlib
+    import io
+    import tempfile
+    today = _almaty_day(time.time())
+    ago = lambda n: str(today - datetime.timedelta(days=n))
+    desc = "Пример услуги в Алматы: признаки неисправности, порядок проверки, цена от 8 000 ₸, мастер Олег, выезд по городу"
+    img = '<picture><source type="image/webp" srcset="/i.webp"><img src="/i.jpg" width="9" height="9" alt="пример"></picture>'
+
+    def page(words=300, imgs=3, link=True, robots="", h1="Пример услуги", d=desc, icon=True, ga=True, extra=""):
+        return ('<!DOCTYPE html><html lang="ru"><head><title>Пример</title>' + ('<link rel="icon" href="/favicon.ico">' if icon else "")
+                + f'<meta name="description" content="{d}">{robots}' + ('<script src="https://www.googletagmanager.com/gtag/js"></script>' if ga else "")
+                + f"</head><body><main><h1>{h1}</h1><p>" + " ".join(f"слово{i}" for i in range(words)) + "</p>" + img * imgs
+                + ('<a href="/kontakty/">Контакты</a>' if link else "") + extra + "</main></body></html>")
+
+    site = {"index.html": page(50, 0).replace("Пример", "Главная"), "usluga/index.html": page(), "kontakty/index.html": page(40, 0).replace("Пример", "Контакты"),
+            "favicon.ico": "\0\0\1\0", "i.webp": "w", "i.jpg": "j", "google0123456789abcdef.html": "google-site-verification: x",
+            "redirects-nginx.conf": "location = /staryj { return 301 /usluga; }\n"}
+    less = {"usluga/index.html": page(100, 1, link=False)}      # меньше текста, картинок, размеров, WebP и ссылок сразу
+    u, word = "primer.kz/usluga/", "слово Олега: «да, убираем»"
+    stale_msg = lambda n, adr="primer.kz/usluga/": f"старое разрешение от {ago(n)} не действует: {adr}"
+    count = {"ok": 0, "bad": 0}
+
+    def check(name, good, out=""):
+        count["ok" if good else "bad"] += 1
+        print(("✅ " if good else "❌ ") + name)
+        if not good and out:
+            print("    " + "\n    ".join(x[:300] for x in out.splitlines() if re.search(r"❌|✔|⚠|старое", x)))
+
+    with tempfile.TemporaryDirectory(prefix="tlg-self-") as tmp:
+        def write(root, files):
+            for rel, s in files.items():
+                p = os.path.join(root, *rel.split("/"))
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "wb") as fh:
+                    fh.write(s.encode("utf-8"))
+
+        write(os.path.join(tmp, "old"), site)
+
+        def case(name, change, lines, red, has=(), no=()):
+            root = os.path.join(tmp, f"new{count['ok'] + count['bad']}")
+            write(root, {k: v for k, v in {**site, **change}.items() if v is not None})
+            write(tmp, {"ok.txt": "\n".join(lines) + "\n"})
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = main(["--old", os.path.join(tmp, "old"), "--new", root, "--host", "primer.kz", "--site", "primer", "--ok-file", os.path.join(tmp, "ok.txt")])
+            out = buf.getvalue()
+            check(name, rc == (1 if red else 0) and all(x in out for x in has) and not any(x in out for x in no), out)
+
+        case("ничего не менялось — зелёный", {}, [], False, no=["старое разрешение", "✔"])
+        case("потеря без разрешения — красный, про старые строки молчит", less, [], True, ["ПОТЕРЯ ТЕКСТА ❌", "картинок стало меньше: 3 → 1"], ["старое разрешение"])
+        case("свежая строка (вчера) прощает", less, [f"{u} | {ago(1)} | {word}"], False, ["✔ разрешено словом Олега", "✔ картинки/ссылки/переходы"], ["старое разрешение"])
+        case(f"последний день ({OK_DAYS} суток) — ещё прощает", less, [f"{u} | {ago(OK_DAYS)} | {word}"], False)
+        case("строка с будущим годом (опечатка) не прощает", less, [f"{u} | {today.year + 1}-12-30 | {word}"], True, ["ещё не наступила"])
+        case(f"старая строка ({OK_DAYS + 1} суток) не прощает ничего из потерь", less, [f"{u} | {ago(OK_DAYS + 1)} | {word}"], True,
+             [stale_msg(OK_DAYS + 1), "текст 303 → 102 слов", "картинок стало меньше: 3 → 1", "пропали размеры", "WebP", "пропали ссылки"], ["✔"])
+        case("дата вида ДД.ММ.ГГГГ считается так же", less, [f"{u} | {today - datetime.timedelta(days=9):%d.%m.%Y} | {word}"], True, ["не действует: primer.kz/usluga/"])
+        case("старая с пометкой «действует до» (сегодня последний день) прощает", less, [f"{u} | {ago(30)} | {word}; действует до {ago(0)}"], False, no=["старое разрешение"])
+        case("пометка кончилась вчера — не прощает", less, [f"{u} | {ago(30)} | {word}; действует до {ago(1)}"], True, [stale_msg(30)])
+        case("«действует до» внутри кавычек — цитата, не пометка", less, [f"{u} | {ago(30)} | слово Олега: «скидка действует до {ago(-30)}»"], True, [stale_msg(30)])
+        case("две старые на одной странице — одна запись, свежая из них подробно", less, [f"{u} | {ago(30)} | {word}", f"{u} | {ago(9)} | {word}"], True,
+             [stale_msg(9), f"есть и старше: {ago(30)}"], [stale_msg(30)])
+        case("старая и свежая вместе — прощает свежая", less, [f"{u} | {ago(30)} | {word}", f"{u} | {ago(0)} | {word}"], False, no=["старое разрешение"])
+        case("предел «до N слов» у свежей строки держит, как раньше", less, [f"{u} | {ago(0)} | {word} до 50 слов"], True, ["ПОТЕРЯ ТЕКСТА ❌"])
+        case("видно, про что разрешение; не про то — ⚠", less, [f"{u} | {ago(0)} | {word} — ушла ссылка на /kontakty"], False,
+             ["[про: ушла ссылка на /kontakty]", "нет слов про картинки"], ["нет слов про ссылки"])
+        gone = {"usluga/index.html": None, "redirects-nginx.conf": "location = /staryj { return 301 /kontakty; }\n"}
+        case("исчезла страница: старая не прощает", gone, [f"{u} | {ago(9)} | {word}"], True, [stale_msg(9), "страница исчезла"])
+        case("исчезла страница: свежая прощает", gone, [f"{u} | {ago(0)} | {word}"], False)
+        redir = {"redirects-nginx.conf": "# пусто\n"}
+        case("переход 301: старая не прощает", redir, [f"primer.kz/staryj | {ago(9)} | {word}"], True, [stale_msg(9, "primer.kz/staryj")])
+        case("переход 301: свежая прощает", redir, [f"primer.kz/staryj | {ago(0)} | {word}"], False)
+        vrf = {"google0123456789abcdef.html": None}
+        case("файл подтверждения Google: старая не прощает", vrf, [f"primer.kz/google0123456789abcdef.html | {ago(9)} | {word}"], True, ["старое разрешение"])
+
+        # постоянные — срока нет: строка 60-дневной давности прощает, как в 1.22.10; без строки — красный
+        o, noindex = ago(60), '<meta name="robots" content="noindex,follow">'
+        for name, change, line in (
+                ("закрытие от поиска", page(robots=noindex), f"{u} | {o} | {word} — страница закрыта, noindex"),
+                ("пропажа счётчика", page(ga=False), f"{u} | {o} | {word} — без счётчика"),
+                ("нет значка на странице", page(icon=False), f"{u} | {o} | {word} — без значка"),
+                ("h1:", page(h1="Другой заголовок"), f"h1:{u} | {o} | {word}"),
+                ("desc:", page(d="быстро, недорого, звоните"), f"desc:{u} | {o} | {word}"),
+                ("якорь:", page(extra='<a href="#net-takogo">ниже</a>'), f"якорь: {u} | {o} | {word}")):
+            case(f"постоянная «{name}»: без строки — красный", {"usluga/index.html": change}, [], True)
+            case(f"постоянная «{name}»: 60 дней — прощает", {"usluga/index.html": change}, [line], False, no=["старое разрешение", "⚠ в этой строке"])
+        case("строка не про поиск закрытие НЕ прощает", {"usluga/index.html": page(robots=noindex)}, [f"{u} | {o} | {word} — убрали /app/"], True,
+             ["ЗАКРЫВАЕТСЯ ОТ ПОИСКА"])
+
+        write(tmp, {"ok.txt": "\n".join([f"готовность: {u} | {o} | {word}", f"стандарт: {u} | {o} | {word}", f"номер: {u} | {o} | {word}",
+                                          f"лимит-новых:primer.kz | {o} | {word} до 60 страниц"])})
+        ent = load_ok([os.path.join(tmp, "ok.txt")])[0]
+        row = ("usluga/index.html", "primer.kz", "/usluga/", "x")
+        check("постоянная «готовность:» — 60 дней прощает", len(ready_apply_ok([dict(p=row[0], host=row[1], url=row[2], why=["x"])], ent)) == 1)
+        check("постоянная «стандарт:» — 60 дней прощает", len(std_apply_ok({"red": [row]}, ent)) == 1)
+        check("постоянная «номер:» — 60 дней прощает", len(phone_apply_ok({"red": [row]}, ent)) == 1)
+        check("постоянная «лимит-новых:» — 60 дней действует", (_newidx_allowed("primer.kz", ent) or [0])[0] == 60)
+
+    check("«про что» — словами строки", ok_about("слово Олега: «да» — ушли страница /app/ и карточка «Установить» (ссылка /app)") == "ушли страница /app/ и карточка; ссылка /app"
+          and ok_about("слово Олега: «да»").startswith("не сказано") and ok_about("слово Олега: «да» на «Убрать чужие отзывы с сайта» до 30 слов") == "Убрать чужие отзывы с сайта; до 30 слов")
+    # случай 23.12 и граница суток
+    d = datetime.date
+    e = lambda date, text=word: ("primer.kz::usluga", date, None, text, "", 0)
+    check("строки 18.12 и 19.12 на коммит 23.12 не действуют", all(ok_stale(e(x), d(2026, 12, 23)) for x in ("2026-12-18", "2026-12-19")))
+    check("строка 18.12 действует по 21.12 включительно", not ok_stale(e("2026-12-18"), d(2026, 12, 21)) and bool(ok_stale(e("2026-12-18"), d(2026, 12, 22))))
+    check("день коммита — по Алматы: 21.12 19:30 UTC = 22.12", _almaty_day(1797881400) == d(2026, 12, 22))
+    print(f"самопроверка v{VERSION}: случаев {count['ok'] + count['bad']}, не сошлось {count['bad']}")
+    return 2 if count["bad"] else 0
 
 
 def guard(repo, new_dir, subdir, host="", ref=None):
