@@ -30,6 +30,7 @@
 
 <style>#ms{--z-bg:var(--bg,#0f1317);--z-tx:var(--tx,var(--ink,#eef1f3));--z-mut:var(--mut,var(--muted,#8a929a));--z-acc:var(--acc,#ffb400);--z-onacc:var(--onacc,#141414);--z-ln:var(--ln,var(--line,#343a40));--z-pn:var(--panel,var(--card,#1a1f25));--z-acct:var(--acct,var(--z-acc));position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;margin:0;padding:20px 16px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;background:var(--z-bg);color:var(--z-tx);line-height:1.2;text-align:center;animation:ms-out .25s ease 1.75s forwards}
 html.ms-seen #ms{display:none}
+html.vs-1 body>:not(#ms):not(script){content-visibility:hidden;contain-intrinsic-size:auto 1600px}
 #ms.ms-gone{opacity:0;pointer-events:none;transition:opacity .2s ease}
 @media (prefers-reduced-motion:reduce){#ms{display:none}}
 #ms svg{display:block;max-width:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
@@ -58,6 +59,8 @@ html.ms-seen #ms{display:none}
 try{no=matchMedia('(prefers-reduced-motion:reduce)').matches||!!sessionStorage.getItem('msSplash-pdd-kz');sessionStorage.setItem('msSplash-pdd-kz','1')}catch(e){}
 function rm(){if(s.parentNode)s.parentNode.removeChild(s)}
 if(no){rm();return}
+var E=document.documentElement,vid=function(){E.classList.remove('vs-1')};   /* 24.12: первый кадр — только вступление, страницу под ним браузер раскладывает сразу после него */
+if(!location.hash){E.classList.add('vs-1');requestAnimationFrame(function(){setTimeout(vid,0)});setTimeout(vid,700)}
 var U='/assets/img/',q=function(c){return [].slice.call(s.querySelectorAll(c))},sc=q('.vs-sc')[0],im=q('.vs-im'),st=q('.ms-st')[0],T=[],R=[],done=false,run=false;
 function at(ms,f){T.push(setTimeout(f,ms))}
 function ease(k){k=Math.min(1,Math.max(0,k));return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2}
